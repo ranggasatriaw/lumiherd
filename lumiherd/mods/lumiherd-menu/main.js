@@ -8,7 +8,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { plan } from "./close-plan.js";
 import { agentTask } from "./agent-name.js";
-import { run, props, closeOverlay, openOverlay, theme, themes, keys, terminals, spaces, panes, agents, exec, home, shared, setShared } from "herdr";
+import { run, props, closeOverlay, openOverlay, theme, themes, keys, terminals, spaces, panes, agents, exec, home, shared, setShared, focused } from "herdr";
 import { shExec } from "./sh.js";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -248,12 +248,16 @@ export default class Menu extends View {
     const p = props();
     // Right-click on a terminal with a selection copies it, as in Ghostty and Windows
     // Terminal; without one it's this menu (Shift+right-click is always the menu).
-    // terminal.copy copies the focused terminal's, so the clicked one is focused first.
-    const term = p?.tab === "pane" && p.target?.terminal && terminals().find((x) => x.address === p.target.terminal);
-    if (term?.selection) {
-      run("pane.focus", { terminal: term.address });
+    // terminal.copy copies the focused terminal's selection. The clicked one is
+    // usually it (selecting focuses), and a layout terminal block names it by its
+    // name (lumi-shell), not its address, so focused() is asked first.
+    const clicked = p?.tab === "pane" ? p.target?.terminal : null;
+    const f = clicked ? focused() : null;
+    const other = clicked && f?.terminal !== clicked && terminals().find((x) => x.address === clicked);
+    if ((f?.terminal === clicked && f.selection) || other?.selection) {
+      if (other) run("pane.focus", { terminal: other.address });
       run("terminal.copy", {});
-      run("terminal.clear_selection", { terminal: term.address });
+      run("terminal.clear_selection", {});
       closeOverlay(p.overlay);
       return;
     }
