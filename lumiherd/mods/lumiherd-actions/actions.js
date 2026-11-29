@@ -82,3 +82,10 @@ export function makeTargets(text) {
   }
   return out;
 }
+
+// The branch PRs merge into: origin/HEAD when the clone recorded it, else
+// origin/main or origin/master, whichever exists (main when both or neither).
+export function defaultBranch(originHead, remotes) {
+  if (originHead) return originHead.replace(/^origin\//, "");
+  return !remotes.includes("origin/main") && remotes.includes("origin/master") ? "master" : "main";
+}
