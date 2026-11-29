@@ -1106,14 +1106,25 @@ export default class Spaces extends View {
       .child(`cache ${m}m`);
   }
 
-  // "exp.": the prompt cache ran out; a click starts fresh from a recap.
+  // "exp.": the prompt cache ran out; two clicks within 4s start fresh from a recap
+  // (it ends the session, so one stray click mustn't).
   expChip(i, t, terminal, name) {
+    const armed = this.armedExp?.terminal === terminal && Date.now() < this.armedExp.until;
     return div().id(`exp-${terminal}`).px(2).rounded(4).cursor_pointer().text_color(t.ansi1)
-      .hover((s) => s.bg(t.hover))
+      .hover((s) => s.bg(t.hover)).when(armed, (el) => el.bg(t.ansi1 + "26"))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_hover((on, cx) => { if (on) this.hoverExp = terminal; else if (this.hoverExp === terminal) this.hoverExp = null; cx.notify(); })
-      .on_click((_e, cx) => { cx.stop_propagation(); this.freshStart(terminal, i.transcript, name, cx); })
-      .child(this.hoverExp === terminal ? "clear + recap" : "exp.");
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        if (!armed) {
+          this.armedExp = { terminal, until: Date.now() + 4000 };
+          cx.timer.after(4000, (cx) => { if (this.armedExp?.terminal === terminal) { this.armedExp = null; cx.notify(); } });
+          return cx.notify();
+        }
+        this.armedExp = null;
+        this.freshStart(terminal, i.transcript, name, cx);
+      })
+      .child(armed ? "sure? click again" : this.hoverExp === terminal ? "clear + recap" : "exp.");
   }
 
   // MP: an agent's context left, as five cells and the points (game look).
