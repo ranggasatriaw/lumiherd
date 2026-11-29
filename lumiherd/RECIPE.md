@@ -101,6 +101,8 @@ Left to right. All colours are theme names (`canvas`, `chrome`, `background`,
     off…, splits, close. A CLI's and a tab's menus have Open folder too.
   - Shift-click picks a range and Ctrl or Cmd-click picks one more. Right-click
     a picked row to act on all of them.
+- **Right-click in a terminal** with a selection copies it (no menu); without
+  one it opens `lumiherd-menu`. Shift+right-click is always the menu.
   - On a project's badges: the GitHub or GitLab mark opens the repo, the count opens
     Changes, ↑ pushes (click twice), ↓ pulls.
   - The + on a computer opens `lumiherd-new-menu`: start a CLI or an agent, resume

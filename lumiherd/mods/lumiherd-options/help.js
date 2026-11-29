@@ -289,6 +289,7 @@ export function helpTopics(view, t) {
           .child(div().text_color(t.ansi2).child("❯")).child(div().pl(6).text_color(t.muted).child("git status"))), [
           note("A shell under the right panel, the same whichever tab is open (the terminal named lumi-shell)"),
           line(key("exit"), "Gives a fresh shell; the box stays"),
+          line(key("Right-click"), "In any terminal: copies what's selected, else the menu (Shift: always the menu)"),
           note("Hide it in Options › Panels & Lumi"),
         ]),
       topic("Actions bar",

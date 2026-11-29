@@ -1,7 +1,8 @@
 // Context menus (Herdr's items). Opened as a popup with
 // props { tab: "pane" | "tab" | "space" | "global", target }.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
-// a command "worktree" opens the worktree dialog instead.
+// a command "worktree" opens the worktree dialog instead. On a terminal with a
+// selection, a right-click copies it instead of opening the menu.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -245,6 +246,17 @@ export default class Menu extends View {
     this.handle = cx.focus_handle();
     this.handle.focus();
     const p = props();
+    // Right-click on a terminal with a selection copies it, as in Ghostty and Windows
+    // Terminal; without one it's this menu (Shift+right-click is always the menu).
+    // terminal.copy copies the focused terminal's, so the clicked one is focused first.
+    const term = p?.tab === "pane" && p.target?.terminal && terminals().find((x) => x.address === p.target.terminal);
+    if (term?.selection) {
+      run("pane.focus", { terminal: term.address });
+      run("terminal.copy", {});
+      run("terminal.clear_selection", { terminal: term.address });
+      closeOverlay(p.overlay);
+      return;
+    }
     const space = p?.tab === "space" && spaces().find((s) => s.id === p.target?.id);
     const folder = space && place(space);
     if (folder)
