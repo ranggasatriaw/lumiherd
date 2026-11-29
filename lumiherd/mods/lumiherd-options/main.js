@@ -12,7 +12,7 @@ import { helpTopics } from "./help.js";
 import { props, closeOverlay, openOverlay, run, theme, shared, setShared, home, appHome, pickFolder, exec, machines, readTextFile, notify } from "herdr";
 import { shExec } from "./sh.js";
 
-export const DEFAULTS = { keepUpToDate: false, handoffRule: false, timeline: true, tasks: true, servers: true, usages: true, panelShell: true, pet: true, agentPr: true, agentTask: true, claudeStatus: false, agyStatus: false, layout: "expanded", model: true, effort: true, context: true, since: true, cache: true, github: true, dirty: true, sync: true, prs: true, stars: true, issues: true,
+export const DEFAULTS = { keepUpToDate: false, handoffRule: false, timeline: true, tasks: true, servers: true, usages: true, panelShell: true, actions: true, pet: true, agentPr: true, agentTask: true, claudeStatus: false, agyStatus: false, layout: "expanded", model: true, effort: true, context: true, since: true, cache: true, github: true, dirty: true, sync: true, prs: true, stars: true, issues: true,
   subModel: true, subEffort: true, subContext: true, subTime: true,
   usage: true, game: true, usageClaude: true, usageCodex: true, usageGemini: true, usageZai: true };
 // What sits around the work (the right panel's tabs, the small shell, Lumi): each
@@ -22,10 +22,11 @@ const PANEL_ITEMS = [
   ["timeline", "Timeline", "Your prompts in the agent you're in. Off: the button and panel hidden"],
   ["servers", "Servers", "What's listening on this computer: dev servers with their ports (click to open) and Stop"],
   ["usages", "Usages", "What Claude Code would cost at list prices, by day, project and model: where a plan's limits go"],
+  ["actions", "Actions bar", "Buttons above the small shell: git, the branch's PR, the project's scripts"],
   ["panelShell", "Small shell", "A shell under the right panel, the same whichever tab is open"],
   ["pet", "Lumi", "Lumi above Usage: her pose and bubble follow the agents; a click goes to the one she means"],
 ];
-const BLOCKS = { panelShell: "panel-shell", pet: "pet" };
+const BLOCKS = { actions: "actions", panelShell: "panel-shell", pet: "pet" };
 // The mods folder as the shell scripts below get it ($3): forward slashes, which
 // sh and Python take on Windows too.
 const MODS = () => `${appHome().replace(/\\/g, "/")}/mods`;

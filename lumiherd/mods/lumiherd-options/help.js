@@ -291,6 +291,17 @@ export function helpTopics(view, t) {
           line(key("exit"), "Gives a fresh shell; the box stays"),
           note("Hide it in Options › Panels & Lumi"),
         ]),
+      topic("Actions bar",
+        frame(h_flex().h(34).px(8).gap(6).items_center().rounded(8).bg(t.background).border_1().border_color(t.border).text_size(11.5)
+          .child(h_flex().h(22).px(8).items_center().rounded(6).border_1().border_color(t.border).text_size(11.5).child("cd here"))
+          .child(div().text_color(t.dim).child("#31 · behind main"))
+          .child(h_flex().h(22).px(8).items_center().rounded(6).border_1().border_color(t.border).text_size(11.5).child("Update branch"))), [
+          note("Every button types its command into the small shell, in this space's folder"),
+          line(key("cd here"), "The shell is in another folder: go to this space's"),
+          line(key("Clean up"), "After the merge: switch to main, pull, delete the branch (click twice)"),
+          line(key("check.sh"), "The project's scripts: *.sh (*.ps1 in PowerShell), npm scripts, make targets"),
+          note("Hide it in Options › Panels & Lumi"),
+        ]),
       topic("Timeline",
         frame(
           tlCard("#3", "15:42", "fix the footer on mobile", [div().text_color(t.working).child("working"), ...facts("1m 12s", "↓ 4.1k tokens", "3 commands")], true),
