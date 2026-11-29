@@ -14,6 +14,7 @@ test("shellKind", () => {
 test("quote", () => {
   assert.equal(quote("/a/it's", "posix"), "'/a/it'\\''s'");
   assert.equal(quote("C:\\it's", "powershell"), "'C:\\it''s'");
+  assert.equal(quote("C:\\Rangga\u2019s", "powershell"), "'C:\\Rangga\u2019\u2019s'");
 });
 
 test("samePath", () => {
@@ -26,8 +27,9 @@ test("samePath", () => {
 test("withCd", () => {
   assert.equal(withCd("git pull", "/r", "/r", "posix"), "git pull");
   assert.equal(withCd("git pull", "/r", "/x", "posix"), "cd '/r' && git pull");
-  assert.equal(withCd("git pull", "C:\\r", "C:\\x", "powershell"), "cd 'C:\\r'; git pull");
-  assert.equal(withCd("", "C:\\r", null, "powershell"), "cd 'C:\\r'");
+  assert.equal(withCd("git pull", "C:\\r", "C:\\x", "powershell"), "cd -LiteralPath 'C:\\r'; git pull");
+  assert.equal(withCd("", "C:\\r", null, "powershell"), "cd -LiteralPath 'C:\\r'");
+  assert.equal(withCd("", "C:\\a [x]", null, "powershell"), "cd -LiteralPath 'C:\\a [x]'");
 });
 
 const base = { branch: "feat/x", base: "main", upstream: "origin/feat/x", ahead: 0, behind: 0, github: true, pr: null };
@@ -107,4 +109,9 @@ test("defaultBranch", () => {
   assert.equal(defaultBranch(null, ["origin/master"]), "master");
   assert.equal(defaultBranch(null, ["origin/main", "origin/master"]), "main");
   assert.equal(defaultBranch(null, []), "main");
+});
+
+test("scriptButtons: a script without +x runs through sh", () => {
+  const b = scriptButtons({ files: ["a.sh", "b.sh"], plain: ["b.sh"] }, "posix");
+  assert.deepEqual(b.map((x) => x.cmd), ["./a.sh", "sh b.sh"]);
 });

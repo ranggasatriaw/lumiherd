@@ -13,7 +13,8 @@ export function shellKind(name) {
 }
 
 export function quote(s, kind) {
-  return kind === "powershell" ? `'${s.replace(/'/g, "''")}'` : `'${s.replace(/'/g, "'\\''")}'`;
+  // PowerShell takes the typographic single quotes (U+2018 to U+201B) as quotes too.
+  return kind === "powershell" ? `'${s.replace(/['\u2018-\u201b]/g, "$&$&")}'` : `'${s.replace(/'/g, "'\\''")}'`;
 }
 
 export function samePath(a, b, kind) {
@@ -33,7 +34,8 @@ const join = (kind) => (kind === "powershell" ? "; " : " && ");
 
 export function withCd(cmd, folder, cwd, kind) {
   if (samePath(folder, cwd, kind)) return cmd;
-  const cd = `cd ${quote(folder, kind)}`;
+  // -LiteralPath: PowerShell's cd reads [ ] in a folder name as a wildcard.
+  const cd = kind === "powershell" ? `cd -LiteralPath ${quote(folder, kind)}` : `cd ${quote(folder, kind)}`;
   return cmd ? cd + join(kind) + cmd : cd;
 }
 
@@ -64,9 +66,10 @@ export function prStatus(pr) {
   return `#${pr.number}`;
 }
 
-export function scriptButtons({ files = [], npm = [], make = [] }, kind) {
+// plain: scripts git holds without the execute bit, which ./x.sh can't run.
+export function scriptButtons({ files = [], plain = [], npm = [], make = [] }, kind) {
   const ext = kind === "powershell" ? ".ps1" : ".sh";
-  const run = (f) => (kind === "powershell" ? `powershell -NoProfile -ExecutionPolicy Bypass -File ${arg(f, kind) === f ? `.\\${f}` : quote(`.\\${f}`, kind)}` : `./${arg(f, kind)}`);
+  const run = (f) => (kind === "powershell" ? `powershell -NoProfile -ExecutionPolicy Bypass -File ${arg(f, kind) === f ? `.\\${f}` : quote(`.\\${f}`, kind)}` : plain.includes(f) ? `sh ${arg(f, kind)}` : `./${arg(f, kind)}`);
   return [
     ...files.filter((f) => !f.includes("/") && f.endsWith(ext)).sort().map((f) => ({ id: `file:${f}`, label: f, cmd: run(f) })),
     ...npm.map((n) => ({ id: `npm:${n}`, label: `npm:${n}`, cmd: `npm run ${arg(n, kind)}` })),
