@@ -72,8 +72,12 @@ export default class Actions extends View {
           const r = await exec("git", ["-C", w.folder, ...args], { on: w.machine }).catch(() => null);
           return r?.code === 0 ? r.stdout.trim() : null;
         };
-        const branch = await git("rev-parse", "--abbrev-ref", "HEAD");
-        if (branch === null) return this.setGit(key, { repo: false }, cx);
+        const head = await exec("git", ["-C", w.folder, "rev-parse", "--abbrev-ref", "HEAD"], { on: w.machine }).catch(() => null);
+        // A folder another user owns (one made from an elevated shell on Windows): git
+        // refuses it until it's listed as safe, which is worth saying.
+        if (head?.code !== 0) return this.setGit(key, { repo: false, why: /dubious ownership/.test(head?.stderr ?? "")
+          ? "git refuses this folder (another user owns it): git config --global --add safe.directory <folder>" : null }, cx);
+        const branch = head.stdout.trim();
         const upstream = await git("rev-parse", "--abbrev-ref", "@{u}");
         const counts = upstream ? (await git("rev-list", "--left-right", "--count", "HEAD...@{u}"))?.split(/\s+/).map(Number) : null;
         const base = ((await git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")) ?? "origin/main").replace(/^origin\//, "");
@@ -166,7 +170,7 @@ export default class Actions extends View {
         .children(top.slice(here.length).map(button)),
       scripts.length > 0 && h_flex().id("actions-scripts").gap(6).items_center().overflow_x_scrollbar().children(scripts.map(button)),
       this.error && note(this.error, t.ansi1),
-      !top.length && !status && !scripts.length && !this.error && note(g ? "Nothing to do here" : "Not a git repository"),
+      !top.length && !status && !scripts.length && !this.error && note(g ? "Nothing to do here" : this.git?.why ?? "Not a git repository"),
     );
   }
 }
