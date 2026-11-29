@@ -65,8 +65,10 @@ Left to right. All colours are theme names (`canvas`, `chrome`, `background`,
       shown.
     - **The side panel**, 368px (280 to 900), hidden until a panel button opens
       it. It's a stack of Files, Changes, PRs, Timeline (`lumiherd-prompts`) and
-      Tasks (`lumiherd-tasks`), with a small shell under it (`panel-shell`, the
-      terminal named `lumi-shell`).
+      Tasks (`lumiherd-tasks`), with the actions bar (`actions`,
+      `lumiherd-actions`: buttons that type git, PR and script commands into the
+      shell) and a small shell under it (`panel-shell`, the terminal named
+      `lumi-shell`).
   - **Status bar**, 28px: Herdr's `workspace-status`.
 
 **Tasks panel:**
@@ -143,7 +145,8 @@ Left to right. All colours are theme names (`canvas`, `chrome`, `background`,
     (workspace-status).
   - `work-body` row: `main` (`tab: active`, with a pane header from `pane`)
     and `panel`, a column holding the `panel-body` stack (files, changes, prs,
-    prompts, tasks) and the `panel-shell` terminal block. The sidebar column
+    prompts, tasks), the `actions` block (`lumiherd-actions`) and the
+    `panel-shell` terminal block. The sidebar column
     holds a `pet` block (`lumi-pet`) above `usage`.
 - **Mods**, all `"place": "none"`:
   - `lumiherd`: the sidebar. It also writes shared state the others read:

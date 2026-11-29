@@ -192,6 +192,17 @@
                   }
                 },
                 {
+                  "id": "actions",
+                  "type": "block",
+                  "size": {
+                    "px": 60
+                  },
+                  "min": 34,
+                  "content": {
+                    "mod": "lumiherd-actions"
+                  }
+                },
+                {
                   "id": "panel-shell",
                   "type": "block",
                   "size": {
