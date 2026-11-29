@@ -153,7 +153,7 @@ export default class Actions extends View {
       return h_flex().id(`act-${b.id}`).flex_none().h(22).px(8).items_center().rounded(6).border_1().cursor_pointer()
         .border_color(armed ? t.ansi1 : t.border).text_color(armed ? t.ansi1 : t.foreground)
         .hover((s) => s.bg(t.hover))
-        .when(Boolean(b.tip), (el) => el.tooltip(b.tip))
+        .tooltip(b.tip && b.cmd ? `${b.tip}: ${b.cmd}` : b.tip || b.cmd)
         .on_click((_e, cx) => this.press(w, b, cx))
         .child(armed ? "Sure?" : b.label);
     };
