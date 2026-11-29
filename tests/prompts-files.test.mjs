@@ -43,3 +43,21 @@ test("ago", () => {
   assert.equal(ago("2026-11-25T12:00:00Z", now), "3d");
   assert.equal(ago("nope", now), "");
 });
+
+test("one row for a Windows file however it's spelled", () => {
+  const rows = filesOf([
+    { at: "2026-11-28T10:00:00Z", done: null, edits: ["C:\\Users\\rangg\\dev\\x.js"] },
+    { at: "2026-11-28T09:00:00Z", done: null, edits: ["C:/Users/rangg/dev/x.js", "c:\\users\\rangg\\DEV\\x.js"] },
+  ], "C:\\Users\\rangg");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].prompt, 0);
+});
+
+test("posix case differs: two files", () => {
+  assert.equal(filesOf([{ at: "x", done: null, edits: ["/a/X.js", "/a/x.js"] }], "/Users/r").length, 2);
+});
+
+test("a file at the root shows the root as its folder", () => {
+  assert.equal(filesOf([{ at: "x", done: null, edits: ["/x.txt"] }], "/Users/r")[0].folder, "/");
+  assert.equal(filesOf([{ at: "x", done: null, edits: ["C:\\x.txt"] }], "C:\\Users\\rangg")[0].folder, "C:\\");
+});
