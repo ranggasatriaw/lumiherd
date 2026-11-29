@@ -80,6 +80,23 @@ test("scriptButtons", () => {
   assert.equal(w[1].cmd, "npm run test");
 });
 
+test("gitButtons: names a shell would read are quoted", () => {
+  const b = gitButtons({ ...base, branch: "x;rm -rf ~", upstream: null }, "posix");
+  assert.equal(b.find((x) => x.id === "push").cmd, "git push -u origin 'x;rm -rf ~'");
+  const pr = { number: 2, state: "MERGED" };
+  assert.equal(gitButtons({ ...base, branch: "it's", pr }, "powershell").find((x) => x.id === "cleanup").cmd, "git switch main; git pull; git branch -d 'it''s'");
+});
+
+test("gitButtons: no Push beside Clean up", () => {
+  const pr = { number: 31, state: "MERGED" };
+  assert.deepEqual(ids(gitButtons({ ...base, upstream: null, pr }, "posix")), ["cleanup"]);
+});
+
+test("scriptButtons: odd names quoted", () => {
+  assert.equal(scriptButtons({ files: ["a b.sh"] }, "posix")[0].cmd, "./'a b.sh'");
+  assert.equal(scriptButtons({ npm: ["x;y"] }, "posix")[0].cmd, "npm run 'x;y'");
+});
+
 test("makeTargets", () => {
   assert.deepEqual(makeTargets("all: x\n.PHONY: all\nVAR := 1\ntest:\nall:\n\tcmd: y\n"), ["all", "test"]);
   assert.deepEqual(makeTargets(""), []);

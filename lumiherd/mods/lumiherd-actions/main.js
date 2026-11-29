@@ -25,6 +25,8 @@ function githubSlug(url) {
   return host === "github.com" && m?.[3]?.split("/").length === 2 ? m[3] : null;
 }
 
+const keyOf = (w) => (w ? JSON.stringify([w.machine, w.folder]) : null);
+
 export default class Actions extends View {
   init(_props, cx) {
     this.key = null;
@@ -48,13 +50,14 @@ export default class Actions extends View {
 
   tick(cx) {
     const w = this.where();
-    const key = w ? JSON.stringify([w.machine, w.folder]) : null;
+    const key = keyOf(w);
     if (key !== this.key) {
       this.key = key;
       this.git = null;
       this.pr = null;
       this.gitAt = this.prAt = 0;
       this.sure = null;
+      this.error = null;
       cx.notify();
     }
     if (!w?.folder) return;
@@ -75,8 +78,9 @@ export default class Actions extends View {
         const head = await exec("git", ["-C", w.folder, "rev-parse", "--abbrev-ref", "HEAD"], { on: w.machine }).catch(() => null);
         // A folder another user owns (one made from an elevated shell on Windows): git
         // refuses it until it's listed as safe, which is worth saying.
-        if (head?.code !== 0) return this.setGit(key, { repo: false, why: /dubious ownership/.test(head?.stderr ?? "")
-          ? "git refuses this folder (another user owns it): git config --global --add safe.directory <folder>" : null }, cx);
+        if (head?.code !== 0) return this.setGit(key, { repo: false, why: !head ? `Can't run git on ${w.machine ?? "this computer"}`
+          : /dubious ownership/.test(head.stderr ?? "") ? "git refuses this folder (another user owns it): git config --global --add safe.directory <folder>"
+          : null }, cx);
         const branch = head.stdout.trim();
         const upstream = await git("rev-parse", "--abbrev-ref", "@{u}");
         const counts = upstream ? (await git("rev-list", "--left-right", "--count", "HEAD...@{u}"))?.split(/\s+/).map(Number) : null;
@@ -122,7 +126,29 @@ export default class Actions extends View {
     });
   }
 
-  press(w, b, cx) {
+  // What the bar offers for w, from git and PR state read for that same space only:
+  // until tick() has caught up with a switch, the last space's state doesn't count.
+  offer(w) {
+    const fresh = keyOf(w) === this.key;
+    const g = fresh && this.git?.repo ? this.git : null;
+    const pr = fresh ? this.pr : null;
+    const here = w.folder && !samePath(w.folder, w.shell.cwd, w.kind)
+      ? [{ id: "cd", label: "cd here", cmd: "", tip: shared("lumiherd.private") ? "Go to this space's folder" : `Go to ${w.folder}` }] : [];
+    return {
+      fresh, g, here,
+      git: g ? gitButtons({ ...g, github: Boolean(g.slug), pr }, w.kind) : [],
+      scripts: g ? scriptButtons(g, w.kind) : [],
+      status: g ? prStatus(pr) : "",
+    };
+  }
+
+  // A click acts on the space and shell as they are now, not as they were drawn.
+  press(id, drawn, cx) {
+    const w = this.where();
+    if (!w?.shell || !w.kind || keyOf(w) !== drawn) return cx.notify();
+    const o = this.offer(w);
+    const b = [...o.here, ...o.git, ...o.scripts].find((x) => x.id === id);
+    if (!b) return cx.notify();
     if (b.confirm && this.sure !== b.id) {
       this.sure = b.id;
       cx.timer.after(4000, (cx) => { if (this.sure === b.id) { this.sure = null; cx.notify(); } });
@@ -154,15 +180,12 @@ export default class Actions extends View {
         .border_color(armed ? t.ansi1 : t.border).text_color(armed ? t.ansi1 : t.foreground)
         .hover((s) => s.bg(t.hover))
         .tooltip(b.tip && b.cmd ? `${b.tip}: ${b.cmd}` : b.tip || b.cmd)
-        .on_click((_e, cx) => this.press(w, b, cx))
+        .on_click((_e, cx) => this.press(b.id, drawn, cx))
         .child(armed ? "Sure?" : b.label);
     };
-    const here = w.folder && !samePath(w.folder, w.shell.cwd, w.kind)
-      ? [{ id: "cd", label: "cd here", cmd: "", tip: shared("lumiherd.private") ? "Go to this space's folder" : `Go to ${w.folder}` }] : [];
-    const g = this.git?.repo ? this.git : null;
-    const top = [...here, ...(g ? gitButtons({ ...g, github: Boolean(g.slug), pr: this.pr }, w.kind) : [])];
-    const scripts = g ? scriptButtons(g, w.kind) : [];
-    const status = g ? prStatus(this.pr) : "";
+    const drawn = keyOf(w);
+    const { fresh, g, here, git, scripts, status } = this.offer(w);
+    const top = [...here, ...git];
     return box(
       (top.length || status) && h_flex().id("actions-top").gap(6).items_center().overflow_x_scrollbar()
         .when(here.length > 0, (el) => el.child(button(here[0])))
@@ -170,7 +193,8 @@ export default class Actions extends View {
         .children(top.slice(here.length).map(button)),
       scripts.length > 0 && h_flex().id("actions-scripts").gap(6).items_center().overflow_x_scrollbar().children(scripts.map(button)),
       this.error && note(this.error, t.ansi1),
-      !top.length && !status && !scripts.length && !this.error && note(g ? "Nothing to do here" : this.git?.why ?? "Not a git repository"),
+      !top.length && !status && !scripts.length && !this.error && w.folder && note(g ? "Nothing to do here"
+        : !fresh || !this.git ? "Reading git…" : this.git.why ?? "Not a git repository"),
     );
   }
 }

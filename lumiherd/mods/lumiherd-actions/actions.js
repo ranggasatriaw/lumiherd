@@ -25,6 +25,10 @@ export function samePath(a, b, kind) {
   return norm(a) === norm(b);
 }
 
+// A name typed as one argument: bare when a shell reads it as it is, else quoted
+// (a branch or script name can hold ; $ ' or spaces, and the line runs with Enter).
+const arg = (s, kind) => (/^[\w./@+-]+$/.test(s) ? s : quote(s, kind));
+
 const join = (kind) => (kind === "powershell" ? "; " : " && ");
 
 export function withCd(cmd, folder, cwd, kind) {
@@ -41,11 +45,12 @@ export function gitButtons(s, kind) {
   if (pr?.state === "OPEN" && pr.mergeStateStatus === "BEHIND")
     out.push({ id: "update", label: "Update branch", cmd: `gh pr update-branch ${pr.number}` });
   if (s.upstream && s.behind > 0) out.push({ id: "pull", label: "Pull", cmd: "git pull" });
-  if (!onBase && !s.upstream) out.push({ id: "push", label: "Push", cmd: `git push -u origin ${s.branch}` });
-  else if (s.upstream && s.ahead > 0) out.push({ id: "push", label: "Push", cmd: "git push" });
+  const merged = pr?.state === "MERGED";
+  if (!onBase && !s.upstream && !merged) out.push({ id: "push", label: "Push", cmd: `git push -u origin ${arg(s.branch, kind)}` });
+  else if (s.upstream && s.ahead > 0 && !merged) out.push({ id: "push", label: "Push", cmd: "git push" });
   if (s.github && !onBase && (!pr || pr.state === "CLOSED")) out.push({ id: "create", label: "Create PR", cmd: "gh pr create --web" });
-  if (!onBase && pr?.state === "MERGED")
-    out.push({ id: "cleanup", label: "Clean up", cmd: [`git switch ${s.base}`, "git pull", `git branch -d ${s.branch}`].join(join(kind)),
+  if (!onBase && merged)
+    out.push({ id: "cleanup", label: "Clean up", cmd: [`git switch ${arg(s.base, kind)}`, "git pull", `git branch -d ${arg(s.branch, kind)}`].join(join(kind)),
       confirm: true, tip: `Switch to ${s.base}, pull, delete this branch` });
   return out;
 }
@@ -61,11 +66,11 @@ export function prStatus(pr) {
 
 export function scriptButtons({ files = [], npm = [], make = [] }, kind) {
   const ext = kind === "powershell" ? ".ps1" : ".sh";
-  const run = (f) => (kind === "powershell" ? `powershell -NoProfile -ExecutionPolicy Bypass -File .\\${f}` : `./${f}`);
+  const run = (f) => (kind === "powershell" ? `powershell -NoProfile -ExecutionPolicy Bypass -File ${arg(f, kind) === f ? `.\\${f}` : quote(`.\\${f}`, kind)}` : `./${arg(f, kind)}`);
   return [
     ...files.filter((f) => !f.includes("/") && f.endsWith(ext)).sort().map((f) => ({ id: `file:${f}`, label: f, cmd: run(f) })),
-    ...npm.map((n) => ({ id: `npm:${n}`, label: `npm:${n}`, cmd: `npm run ${n}` })),
-    ...make.map((n) => ({ id: `make:${n}`, label: `make:${n}`, cmd: `make ${n}` })),
+    ...npm.map((n) => ({ id: `npm:${n}`, label: `npm:${n}`, cmd: `npm run ${arg(n, kind)}` })),
+    ...make.map((n) => ({ id: `make:${n}`, label: `make:${n}`, cmd: `make ${arg(n, kind)}` })),
   ];
 }
 
