@@ -87,11 +87,23 @@ export default class Actions extends View {
         const base = defaultBranch(await git("symbolic-ref", "--short", "refs/remotes/origin/HEAD"),
           ((await git("for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/main", "refs/remotes/origin/master")) ?? "").split("\n"));
         const slug = githubSlug(await git("remote", "get-url", "origin"));
-        const files = ((await git("ls-files", "--", ":(glob)*.sh", ":(glob)*.ps1", "package.json", "Makefile")) ?? "").split("\n").filter(Boolean);
+        // The worktree as it is: tracked files not deleted, plus new ones not ignored;
+        // mode 100644 in the index means no execute bit.
+        const which = ["--", ":(glob)*.sh", ":(glob)*.ps1", "package.json", "Makefile"];
+        const lines = async (...args) => ((await git(...args)) ?? "").split("\n").filter(Boolean);
+        const staged = (await lines("ls-files", "-s", ...which)).map((l) => /^(\d+) \S+ \d+\t(.+)$/.exec(l)).filter(Boolean);
+        const gone = new Set(await lines("ls-files", "--deleted", ...which));
+        const files = [...staged.map((m) => m[2]), ...(await lines("ls-files", "--others", "--exclude-standard", ...which))].filter((f) => !gone.has(f));
+        const plain = staged.filter((m) => m[1] === "100644").map((m) => m[2]);
+        const sep = w.folder.includes("\\") ? "\\" : "/";
+        const read = async (name) => {
+          const r = await hc(["file", "read", ...(w.machine ? ["--on", w.machine] : []), `${w.folder.replace(/[\\/]+$/, "")}${sep}${name}`]).catch(() => null);
+          return r?.code === 0 ? r.stdout : null;
+        };
         let npm = [];
-        if (files.includes("package.json")) try { npm = Object.keys(JSON.parse((await git("show", ":package.json")) ?? "{}").scripts ?? {}); } catch {}
-        const make = files.includes("Makefile") ? makeTargets(await git("show", ":Makefile")) : [];
-        this.setGit(key, { repo: true, branch: branch === "HEAD" ? null : branch, upstream, ahead: counts?.[0] ?? 0, behind: counts?.[1] ?? 0, base, slug, files, npm, make }, cx);
+        if (files.includes("package.json")) try { npm = Object.keys(JSON.parse((await read("package.json")) ?? "{}").scripts ?? {}); } catch {}
+        const make = files.includes("Makefile") ? makeTargets(await read("Makefile")) : [];
+        this.setGit(key, { repo: true, branch: branch === "HEAD" ? null : branch, upstream, ahead: counts?.[0] ?? 0, behind: counts?.[1] ?? 0, base, slug, files, plain, npm, make }, cx);
       } finally {
         this.gitBusy = false;
       }
@@ -115,7 +127,8 @@ export default class Actions extends View {
       try {
         const r = await exec("gh", ["pr", "list", "--repo", slug, "--head", branch, "--state", "all", "--limit", "1",
           "--json", "number,state,mergeStateStatus,baseRefName,isDraft"]).catch(() => null);
-        if (key !== this.key || r?.code !== 0) return;
+        // A read for the branch before a switch (Clean up) mustn't land on the new one.
+        if (key !== this.key || this.git?.branch !== branch || r?.code !== 0) return;
         let pr = null;
         try { pr = JSON.parse(r.stdout)[0] ?? null; } catch {}
         if (JSON.stringify(pr) === JSON.stringify(this.pr)) return;
