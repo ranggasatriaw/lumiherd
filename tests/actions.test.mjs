@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shellKind, quote, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets } from "../lumiherd/mods/lumiherd-actions/actions.js";
+import { shellKind, quote, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch } from "../lumiherd/mods/lumiherd-actions/actions.js";
 
 test("shellKind", () => {
   assert.equal(shellKind("zsh"), "posix");
@@ -100,4 +100,11 @@ test("scriptButtons: odd names quoted", () => {
 test("makeTargets", () => {
   assert.deepEqual(makeTargets("all: x\n.PHONY: all\nVAR := 1\ntest:\nall:\n\tcmd: y\n"), ["all", "test"]);
   assert.deepEqual(makeTargets(""), []);
+});
+
+test("defaultBranch", () => {
+  assert.equal(defaultBranch("origin/develop", ["origin/main"]), "develop");
+  assert.equal(defaultBranch(null, ["origin/master"]), "master");
+  assert.equal(defaultBranch(null, ["origin/main", "origin/master"]), "main");
+  assert.equal(defaultBranch(null, []), "main");
 });

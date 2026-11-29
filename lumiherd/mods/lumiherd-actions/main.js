@@ -13,7 +13,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, exec, hc, spaces, terminals, shared } from "herdr";
-import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets } from "./actions.js";
+import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch } from "./actions.js";
 
 const GITHUB = /^(?:(?:https?|git|ssh):\/\/(?:[^@/]+@)?([^/:]+)(?::[0-9]+)?\/|git@([^:/]+):)(.+?)(?:\.git)?\/?$/;
 
@@ -84,7 +84,8 @@ export default class Actions extends View {
         const branch = head.stdout.trim();
         const upstream = await git("rev-parse", "--abbrev-ref", "@{u}");
         const counts = upstream ? (await git("rev-list", "--left-right", "--count", "HEAD...@{u}"))?.split(/\s+/).map(Number) : null;
-        const base = ((await git("symbolic-ref", "--short", "refs/remotes/origin/HEAD")) ?? "origin/main").replace(/^origin\//, "");
+        const base = defaultBranch(await git("symbolic-ref", "--short", "refs/remotes/origin/HEAD"),
+          ((await git("for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/main", "refs/remotes/origin/master")) ?? "").split("\n"));
         const slug = githubSlug(await git("remote", "get-url", "origin"));
         const files = ((await git("ls-files", "--", ":(glob)*.sh", ":(glob)*.ps1", "package.json", "Makefile")) ?? "").split("\n").filter(Boolean);
         let npm = [];
@@ -155,13 +156,21 @@ export default class Actions extends View {
       return cx.notify();
     }
     this.sure = null;
+    // A double click would type the command twice; hc send can also sit waiting on a
+    // half-typed line, so the button stays taken until it returns (and 1.5s at least).
+    if (this.sending) return;
+    this.sending = b.id;
     const text = withCd(b.cmd, w.folder, w.shell.cwd, w.kind);
     cx.spawn(async (cx) => {
+      const started = Date.now();
       const r = await hc(["send", w.shell.address, text]).catch((e) => ({ code: 1, stderr: String(e) }));
       this.error = r.code === 0 ? null : (r.stderr || r.stdout || "hc send failed").trim().split("\n")[0];
       // Look again soon: the command may have pulled, pushed or merged.
       this.gitAt = Date.now() - 12000;
       this.prAt = Date.now() - 57000;
+      cx.notify();
+      await cx.sleep(Math.max(0, 1500 - (Date.now() - started)));
+      this.sending = null;
       cx.notify();
     });
   }
@@ -176,11 +185,13 @@ export default class Actions extends View {
     if (!w.kind) return box(note(`lumi-shell is running ${w.program ?? "a program"}`));
     const button = (b) => {
       const armed = this.sure === b.id;
+      const busy = this.sending === b.id;
       return h_flex().id(`act-${b.id}`).flex_none().h(22).px(8).items_center().rounded(6).border_1().cursor_pointer()
         .border_color(armed ? t.ansi1 : t.border).text_color(armed ? t.ansi1 : t.foreground)
         .hover((s) => s.bg(t.hover))
         .tooltip(b.tip && b.cmd ? `${b.tip}: ${b.cmd}` : b.tip || b.cmd)
         .on_click((_e, cx) => this.press(b.id, drawn, cx))
+        .when(busy, (el) => el.opacity(0.5))
         .child(armed ? "Sure?" : b.label);
     };
     const drawn = keyOf(w);
