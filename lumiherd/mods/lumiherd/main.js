@@ -15,6 +15,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, agents, terminals, setAgentOrder, run, openOverlay, exec, hc, home, appHome, readTextFile, theme, shared, setShared, watchFolder, window, layout, notify, focused, nextCommand } from "herdr";
 import { plan, plural } from "./close-plan.js";
 import { codexTitle, agentTask, isCodex, sentenceCase } from "./agent-name.js";
+import { readPlans, sessionOf } from "./plan-store.js";
 import { shExec, shAt } from "./sh.js";
 
 // Python 3 runs as "python3", else "python" (as on Windows): found once per computer
@@ -857,11 +858,7 @@ export default class Spaces extends View {
           localStorage.setItem("agents.lastWork", JSON.stringify(this.lastWork));
         }
         // plan-progress's tasks (a Claude Code plugin): its store, "plans:<session id>" -> bars.
-        let plans = {};
-        try {
-          const r = await shExec(["-c", `cat "$HOME"/.claude/plugins/store/plan-progress_*.json 2>/dev/null | head -c 4000000`]);
-          for (const [k, v] of Object.entries(JSON.parse(r?.stdout || "{}"))) if (k.startsWith("plans:") && Array.isArray(v)) plans[k.slice(6)] = v;
-        } catch {}
+        const plans = (await readPlans().catch(() => null)) ?? {};
         // Pi's model, thinking level and context: its footer, per terminal.
         const pi = {};
         for (const a of agents()) {
@@ -1000,7 +997,7 @@ export default class Spaces extends View {
   // needs you, else the one working, else one that failed (newest of each); its
   // step in progress (else the next to do), and done/total. Null without one.
   taskOf(a) {
-    const session = (this.info?.[a.address]?.transcript ?? "").split("/").pop().replace(/\.jsonl$/, "");
+    const session = sessionOf(this.info?.[a.address]?.transcript);
     const list = (session && this.plans?.[session]) || [];
     const rank = { needs_input: 0, running: 1, error: 2 };
     const p = list.filter((x) => x.state in rank).sort((x, y) => rank[x.state] - rank[y.state] || (y.startedAt ?? 0) - (x.startedAt ?? 0))[0];
