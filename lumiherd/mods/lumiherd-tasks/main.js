@@ -15,9 +15,15 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, exec, home, focused, agents, readTextFile, shared, window } from "herdr";
-import { shExec } from "./sh.js";
 
-const STORE = `cat "$HOME"/.claude/plugins/store/plan-progress_*.json 2>/dev/null | head -c 4000000`;
+// Listed without sh: Windows has none outside Git's, and this runs on this computer.
+async function storeFiles() {
+  const dir = `${home()}/.claude/plugins/store`;
+  const r = window()?.platform === "windows"
+    ? await exec("cmd", ["/d", "/c", "dir", "/b", `${dir.replace(/\//g, "\\")}\\plan-progress_*.json`]).catch(() => null)
+    : await exec("ls", [dir]).catch(() => null);
+  return (r?.stdout ?? "").split(/\r?\n/).map((f) => f.trim()).filter((f) => /^plan-progress_.*\.json$/.test(f)).map((f) => `${dir}/${f}`);
+}
 const STATE = { running: "Working", needs_input: "Needs you", error: "Error", done: "Done" };
 // Wider than any track; the track clips the rest. The wave covers the part most tracks show.
 const COLS = 90;
@@ -52,9 +58,10 @@ export default class Tasks extends View {
         let session = null;
         try { session = (JSON.parse(info)?.transcript ?? "").split("/").pop().replace(/\.jsonl$/, "") || null; } catch {}
         if (!session) return this.show(cx, [], "Tasks show for Claude Code agents");
-        const r = await shExec(["-c", STORE]).catch(() => null);
         let store = null;
-        try { store = JSON.parse(r?.stdout || "null"); } catch {}
+        for (const f of await storeFiles()) {
+          try { store = { ...store, ...JSON.parse((await readTextFile(f)) ?? "null") }; } catch {}
+        }
         if (!store) return this.show(cx, [], "Needs the plan-progress plugin in Claude Code");
         const plans = store[`plans:${session}`] ?? [];
         this.show(cx, plans, plans.length ? "" : "No tasks in this session");
