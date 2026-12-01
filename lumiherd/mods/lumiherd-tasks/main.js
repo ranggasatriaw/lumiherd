@@ -5,17 +5,30 @@
 // ~/.claude/plugins/store/plan-progress_*.json ("plans:<session id>"). The session
 // running in each terminal comes from claude-info.py (Lumiherd's sidebar runs it):
 // ~/.cache/lumiherd/agents/<terminal>.json names its transcript, <session id>.jsonl.
-// Each task: its title, state and how far along, then every step with a mark
-// (✓ done, ● working on it, ○ to do, ✕ failed, – skipped), under its stage's
-// name when there are several. Followed: the agent you're in, else the last one.
+// Each task: its title and state, a dotted track like the bars plan-progress draws
+// in Claude desktop (its colors, a pill naming the step it's at, a line at each
+// stage's end, a light wave streaming while it's working or waiting for you), then
+// every step with a mark (✓ done, ● working on it, ○ to do, ✕ failed, – skipped),
+// under its stage's name when there are several. Followed: the agent you're in,
+// else the last one.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, exec, home, focused, agents, readTextFile, shared } from "herdr";
+import { theme, exec, home, focused, agents, readTextFile, shared, window } from "herdr";
 import { shExec } from "./sh.js";
 
 const STORE = `cat "$HOME"/.claude/plugins/store/plan-progress_*.json 2>/dev/null | head -c 4000000`;
 const STATE = { running: "Working", needs_input: "Needs you", error: "Error", done: "Done" };
+const COLS = 90;
+const DOTS = "⣿".repeat(COLS);
+const BAND = 10;
+const WAVE = Array.from({ length: COLS + BAND }, (_, f) =>
+  Array.from({ length: COLS }, (_, x) => (x > f - BAND && x <= f ? "⣿" : "⠀")).join(""));
+const STATE_COLOR = { running: "#7858CA", needs_input: "#AD6400", error: "#C5353E", done: "#18883A" };
+const WAVE_COLOR = { running: "#C9B8F2", needs_input: "#F2C98A" };
+const WAVE_MS = { running: 50, needs_input: 100 };
+// Braille dots need a font that has them: Menlo on macOS, Segoe UI Symbol on Windows.
+const brailleFont = () => (window()?.platform === "macos" ? "Menlo" : "Segoe UI Symbol");
 
 export default class Tasks extends View {
   init(_props, cx) {
@@ -66,17 +79,38 @@ export default class Tasks extends View {
 
   render(cx) {
     const t = theme();
-    const color = (s) => (s === "running" ? t.working : s === "needs_input" ? t.blocked : s === "error" ? t.ansi1 : s === "done" ? t.done ?? t.ansi2 : t.dim);
+    const color = (s) => STATE_COLOR[s] ?? t.dim;
     const wash = (c, a) => (/^#[0-9a-f]{6}$/i.test(c ?? "") ? c + a : t.raised);
-    const mark = (st) => (st === "done" ? ["✓", t.ansi2] : st === "active" ? ["●", t.working] : st === "error" ? ["✕", t.ansi1] : st === "skipped" ? ["–", t.dim] : ["○", t.dim]);
+    const mark = (st) => (st === "done" ? ["✓", t.ansi2] : st === "active" ? ["●", STATE_COLOR.running] : st === "error" ? ["✕", t.ansi1] : st === "skipped" ? ["–", t.dim] : ["○", t.dim]);
     const step = (s, key) => {
       const [m, c] = mark(s.status);
       return h_flex().id(key).gap(8).items_start().py(3)
-        .child(div().w(14).flex_none().text_size(12).text_color(c).child(m))
+        .child(div().w(14).flex_none().text_size(12).text_color(c).when(s.status === "active", (el) => el.loop("opacity", { from: 0.3, to: 1, period: 1400 })).child(m))
         .child(div().flex_1().min_w(0).whitespace_normal().text_size(12.5).line_height("17px")
           .text_color(s.status === "active" ? t.foreground : s.status === "done" || s.status === "skipped" ? t.muted : t.foreground)
           .when(s.status === "active", (el) => el.font_semibold())
           .child(s.title));
+    };
+    const dots = (color) => div().absolute().inset_0().overflow_hidden().whitespace_nowrap().font_family(brailleFont())
+      .text_size(11).line_height("18px").text_color(color);
+    const track = (p, i, steps, done, c) => {
+      const at = steps.length ? (done / steps.length) * 100 : 0;
+      const stages = p.stages ?? [];
+      let n = 0;
+      const marks = stages.slice(0, -1).map((g) => ((n += (g.steps ?? []).length) / Math.max(1, steps.length)) * 100);
+      const active = stages.flatMap((g) => (g.steps ?? []).map((s) => [g.name, s])).find(([, s]) => s.status === "active");
+      const pill = p.state === "done" || !active ? "" : stages.length > 1 ? `${active[0]} › ${active[1].title}` : active[1].title;
+      const after = at <= 60;
+      return div().id(`track-${i}`).relative().flex_1().min_w(0).h(18).overflow_hidden()
+        .child(dots(t.border).child(DOTS))
+        .child(div().absolute().top(0).left(0).h_full().overflow_hidden().w(`${at}%`).transition("width", { duration: 600, easing: "ease-out" })
+          .child(dots(c).child(DOTS))
+          .when(Boolean(WAVE_MS[p.state]), (el) => el.child(dots(WAVE_COLOR[p.state]).frames(WAVE, WAVE_MS[p.state]))))
+        .children(marks.map((m, k) => div().id(`mark-${i}-${k}`).absolute().top(2).w(2).h(14).rounded(1).left(`${m}%`)
+          .bg(m <= at ? c : t.muted)))
+        .when(Boolean(pill), (el) => el.child(div().absolute().top(0).h_full().max_w("60%").flex().items_center()
+          .when(after, (d) => d.left(`${at}%`).pl(4)).when(!after, (d) => d.right(`${100 - at}%`).pr(4))
+          .child(div().min_w(0).truncate().px(6).rounded(9).bg(c).text_color("#ffffff").text_size(10.5).font_semibold().child(pill))));
     };
     const card = (p, i) => {
       const steps = (p.stages ?? []).flatMap((g) => g.steps ?? []);
@@ -88,7 +122,7 @@ export default class Tasks extends View {
           .child(div().flex_1().min_w(0).truncate().text_size(13).font_semibold().child(p.title ?? p.id))
           .child(div().flex_none().px(6).py(1).rounded(5).bg(wash(c, "26")).text_color(c).text_size(10.5).child(STATE[p.state] ?? p.state ?? "")))
         .child(h_flex().gap(8).items_center()
-          .child(div().flex_1().h(4).rounded(2).bg(t.border).overflow_hidden().child(div().h_full().rounded(2).bg(c).w(`${Math.round(pct * 100)}%`)))
+          .child(track(p, i, steps, done, c))
           .child(div().flex_none().text_size(11).text_color(t.dim).child(`${done}/${steps.length}`)))
         .when(Boolean(p.note), (el) => el.child(div().text_size(11.5).text_color(c).whitespace_normal().child(p.note)))
         .child(v_flex().gap(0).children((p.stages ?? []).flatMap((g, gi) => [
