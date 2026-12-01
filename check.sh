@@ -26,6 +26,9 @@ done | grep . && fail=1
 for f in lumiherd/mods/*/sh.js; do
   cmp -s "$f" lumiherd/mods/lumiherd/sh.js || bad "$f differs from lumiherd/mods/lumiherd/sh.js (copy it over)"
 done
+for f in lumiherd/mods/*/plan-store.js; do
+  cmp -s "$f" lumiherd/mods/lumiherd/plan-store.js || bad "$f differs from lumiherd/mods/lumiherd/plan-store.js (copy it over)"
+done
 
 # JSON: valid, and without the BOM PowerShell 5 writes (Herdr can't read it).
 for f in $(find . -name '*.json' -not -path './.git/*' -not -path '*/node_modules/*'); do

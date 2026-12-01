@@ -14,16 +14,9 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, exec, home, focused, agents, readTextFile, shared, window } from "herdr";
+import { theme, home, focused, agents, readTextFile, shared, window } from "herdr";
+import { readPlans, sessionOf } from "./plan-store.js";
 
-// Listed without sh: Windows has none outside Git's, and this runs on this computer.
-async function storeFiles() {
-  const dir = `${home()}/.claude/plugins/store`;
-  const r = window()?.platform === "windows"
-    ? await exec("cmd", ["/d", "/c", "dir", "/b", `${dir.replace(/\//g, "\\")}\\plan-progress_*.json`]).catch(() => null)
-    : await exec("ls", [dir]).catch(() => null);
-  return (r?.stdout ?? "").split(/\r?\n/).map((f) => f.trim()).filter((f) => /^plan-progress_.*\.json$/.test(f)).map((f) => `${dir}/${f}`);
-}
 const STATE = { running: "Working", needs_input: "Needs you", error: "Error", done: "Done" };
 // Wider than any track; the track clips the rest. The wave covers the part most tracks show.
 const COLS = 90;
@@ -56,14 +49,11 @@ export default class Tasks extends View {
       try {
         const info = await readTextFile(`${home()}/.cache/lumiherd/agents/${this.agent}.json`).catch(() => null);
         let session = null;
-        try { session = (JSON.parse(info)?.transcript ?? "").split("/").pop().replace(/\.jsonl$/, "") || null; } catch {}
+        try { session = sessionOf(JSON.parse(info)?.transcript); } catch {}
         if (!session) return this.show(cx, [], "Tasks show for Claude Code agents");
-        let store = null;
-        for (const f of await storeFiles()) {
-          try { store = { ...store, ...JSON.parse((await readTextFile(f)) ?? "null") }; } catch {}
-        }
+        const store = await readPlans().catch(() => null);
         if (!store) return this.show(cx, [], "Needs the plan-progress plugin in Claude Code");
-        const plans = store[`plans:${session}`] ?? [];
+        const plans = store[session] ?? [];
         this.show(cx, plans, plans.length ? "" : "No tasks in this session");
       } finally {
         this.busy = false;
