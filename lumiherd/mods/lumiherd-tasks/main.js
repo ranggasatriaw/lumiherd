@@ -19,8 +19,9 @@ import { shExec } from "./sh.js";
 
 const STORE = `cat "$HOME"/.claude/plugins/store/plan-progress_*.json 2>/dev/null | head -c 4000000`;
 const STATE = { running: "Working", needs_input: "Needs you", error: "Error", done: "Done" };
+// Wider than any track; the track clips the rest. The wave covers the part most tracks show.
 const COLS = 90;
-const DOTS = "⣿".repeat(COLS);
+const DOTS = "⣿".repeat(240);
 const BAND = 10;
 const WAVE = Array.from({ length: COLS + BAND }, (_, f) =>
   Array.from({ length: COLS }, (_, x) => (x > f - BAND && x <= f ? "⣿" : "⠀")).join(""));
@@ -28,7 +29,7 @@ const STATE_COLOR = { running: "#7858CA", needs_input: "#AD6400", error: "#C5353
 const WAVE_COLOR = { running: "#C9B8F2", needs_input: "#F2C98A" };
 const WAVE_MS = { running: 50, needs_input: 100 };
 // Braille dots need a font that has them: Menlo on macOS, Segoe UI Symbol on Windows.
-const brailleFont = () => (window()?.platform === "macos" ? "Menlo" : "Segoe UI Symbol");
+const brailleFont = () => (window()?.platform === "windows" ? "Segoe UI Symbol" : "Menlo");
 
 export default class Tasks extends View {
   init(_props, cx) {
@@ -97,7 +98,7 @@ export default class Tasks extends View {
       const at = steps.length ? (done / steps.length) * 100 : 0;
       const stages = p.stages ?? [];
       let n = 0;
-      const marks = stages.slice(0, -1).map((g) => ((n += (g.steps ?? []).length) / Math.max(1, steps.length)) * 100);
+      const marks = stages.filter((g) => (g.steps ?? []).length).slice(0, -1).map((g) => ((n += (g.steps ?? []).length) / Math.max(1, steps.length)) * 100);
       const active = stages.flatMap((g) => (g.steps ?? []).map((s) => [g.name, s])).find(([, s]) => s.status === "active");
       const pill = p.state === "done" || !active ? "" : stages.length > 1 ? `${active[0]} › ${active[1].title}` : active[1].title;
       const after = at <= 60;
@@ -115,7 +116,7 @@ export default class Tasks extends View {
     const card = (p, i) => {
       const steps = (p.stages ?? []).flatMap((g) => g.steps ?? []);
       const done = steps.filter((s) => s.status === "done" || s.status === "skipped").length;
-      const c = color(p.state), pct = steps.length ? done / steps.length : 0;
+      const c = color(p.state);
       const many = (p.stages ?? []).length > 1;
       return v_flex().id(`task-${i}`).flex_none().gap(6).px(12).py(10).rounded(10).border_1().border_color(t.border).bg(t.background)
         .child(h_flex().gap(8).items_center()
