@@ -32,7 +32,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, exec, home, appHome, run, shared, setShared, layout, notify, readTextFile, machines } from "herdr";
-import { shExec } from "./sh.js";
+import { shExec, shAt } from "./sh.js";
 
 const BLOCK = "usage";
 // Is this copy the Lumiherd layout's (its "usage" block above the footer)? Else it
@@ -117,9 +117,12 @@ function spendIn(days, n) {
 }
 
 async function readJson(path) {
-  const r = await exec("cat", [path]).catch(() => null);
-  try { return r?.code === 0 ? JSON.parse(r.stdout) : null; } catch { return null; }
+  try { return JSON.parse((await readTextFile(path)) ?? "null"); } catch { return null; }
 }
+
+// A script that only reads, on this computer, with the sh the sidebar found here
+// (Git's on Windows, which has no sh on the PATH).
+const readSh = (script) => shAt(shared("lumiherd.sh")?.[""] || "sh", ["-c", script]);
 
 export default class Usage extends View {
   init(_props, cx) {
@@ -144,16 +147,16 @@ export default class Usage extends View {
     const dir = `${home()}/.cache/lumiherd/usage`;
     const claude = await readJson(`${dir}/claude.json`);
     const api = claude?.api || claude?.bedrock ? await apiRow(null) : null;
-    const plan = api ? null : (await shExec(["-c", CLAUDE_PLAN]).catch(() => null))?.stdout.trim();
-    const account = (await shExec(["-c", ACCOUNT]).catch(() => null))?.stdout.trim() || null;
-    const codex = await shExec(["-c", CODEX]).then((r) => JSON.parse(r.stdout || "null")).catch(() => null);
+    const plan = api ? null : (await readSh(CLAUDE_PLAN).catch(() => null))?.stdout.trim();
+    const account = (await readSh(ACCOUNT).catch(() => null))?.stdout.trim() || null;
+    const codex = await readSh(CODEX).then((r) => JSON.parse(r.stdout || "null")).catch(() => null);
     const agy = await readJson(`${dir}/antigravity.json`);
     if (!this.zaiAt || Date.now() - this.zaiAt >= ZAI_EVERY) {
       this.zaiAt = Date.now();
-      const r = await shExec(["-c", ZAI_LIVE]).catch(() => null);
+      const r = await readSh(ZAI_LIVE).catch(() => null);
       try { const d = JSON.parse(r?.stdout || "null"); if (d?.success && Array.isArray(d.data?.limits)) this.zaiLive = d.data; } catch {}
     }
-    const zai = this.zaiLive ? [] : await shExec(["-c", ZAI]).then((r) => JSON.parse(r.stdout.trim() || "[]")).catch(() => []);
+    const zai = this.zaiLive ? [] : await readSh(ZAI).then((r) => JSON.parse(r.stdout.trim() || "[]")).catch(() => []);
     this.mine = { claude, api, plan, account, codex, agy, zai, zaiLive: this.zaiLive };
     this.build();
     this.loadMachines(cx);
