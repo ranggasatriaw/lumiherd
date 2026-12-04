@@ -79,9 +79,9 @@ export default class Tasks extends View {
     const t = theme();
     const color = (s) => STATE_COLOR[s] ?? t.dim;
     const wash = (c, a) => (/^#[0-9a-f]{6}$/i.test(c ?? "") ? c + a : t.raised);
-    const mark = (st) => (st === "done" ? ["✓", t.ansi2] : st === "active" ? ["●", STATE_COLOR.running] : st === "error" ? ["✕", t.ansi1] : st === "skipped" ? ["–", t.dim] : ["○", t.dim]);
-    const step = (s, key) => {
-      const [m, c] = mark(s.status);
+    const mark = (st, active) => (st === "done" ? ["✓", t.ansi2] : st === "active" ? ["●", active] : st === "error" ? ["✕", t.ansi1] : st === "skipped" ? ["–", t.dim] : ["○", t.dim]);
+    const step = (s, key, active) => {
+      const [m, c] = mark(s.status, active);
       return h_flex().id(key).gap(8).items_start().py(3)
         .child(div().w(14).flex_none().text_size(12).text_color(c).when(s.status === "active", (el) => el.loop("opacity", { from: 0.3, to: 1, period: 1400 })).child(m))
         .child(div().flex_1().min_w(0).whitespace_normal().text_size(12.5).line_height("17px")
@@ -125,7 +125,7 @@ export default class Tasks extends View {
         .when(Boolean(p.note), (el) => el.child(div().text_size(11.5).text_color(c).whitespace_normal().child(p.note)))
         .child(v_flex().gap(0).children((p.stages ?? []).flatMap((g, gi) => [
           ...(many ? [div().id(`stage-${i}-${gi}`).pt(gi ? 6 : 0).pb(2).text_size(11).text_color(t.dim).child(g.name)] : []),
-          ...(g.steps ?? []).map((s, si) => step(s, `step-${i}-${gi}-${si}`)),
+          ...(g.steps ?? []).map((s, si) => step(s, `step-${i}-${gi}-${si}`, c)),
         ])));
     };
     // Working and waiting first, then the rest, newest first within each.

@@ -31,10 +31,5 @@ Linear bots, phone emulators. Outside what Herdr mods are for.
 
 ## Smaller items
 
-- Actions follow the focused terminal's folder, so a worktree gets Update branch
-  (today it is always the space's folder).
-- Tasks: the active step's mark takes the card's state color, not always violet.
 - `codex.sh` on Windows.
-- Claude status line on Windows: `mv` over `claude.json` sometimes fails and leaves
-  `claude.json.<pid>` files in `~/.cache/lumiherd/usage`.
 - Report the copy-on-select bug to Herdr.

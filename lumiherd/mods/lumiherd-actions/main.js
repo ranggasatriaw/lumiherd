@@ -1,18 +1,19 @@
 // Actions bar: buttons above the small shell (block "actions", between the side
 // panel's panel-body stack and panel-shell). Each one types its command into
-// lumi-shell on the shown space's computer, in the space's folder, so its output
-// shows there and runs with that computer's own logins.
+// lumi-shell on the shown space's computer, in the repo of the terminal last
+// focused in that space (a worktree has its own branch and PR), else the space's
+// folder, so its output shows there and runs with that computer's own logins.
 // Row 1: "cd here" while the shell is in another folder, the branch's PR (#31 ·
 // behind main), then Update branch / Pull / Push / Create PR / Clean up as they
 // apply (actions.js). Row 2: the repo's root *.sh (or *.ps1 in PowerShell),
 // package.json scripts and Makefile targets.
-// Data: spaces() and terminals() (the space, its folder and machine; the shell's
-// cwd and program); git on the space's machine; the PR from gh on this computer
+// Data: spaces(), focused() and terminals() (the space, its folder and machine; the
+// focused terminal's cwd; the shell's cwd and program); git on the space's machine; the PR from gh on this computer
 // with --repo (gh over SSH on Windows can't read Credential Manager).
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, exec, hc, spaces, terminals, shared } from "herdr";
+import { theme, exec, hc, spaces, terminals, focused, shared } from "herdr";
 import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch } from "./actions.js";
 
 const GITHUB = /^(?:(?:https?|git|ssh):\/\/(?:[^@/]+@)?([^/:]+)(?::[0-9]+)?\/|git@([^:/]+):)(.+?)(?:\.git)?\/?$/;
@@ -36,6 +37,8 @@ export default class Actions extends View {
     this.prAt = 0;
     this.sure = null;
     this.error = null;
+    this.lastCwd = {}; // space id -> the cwd of the terminal last focused in it
+    this.repoOf = {}; // [machine, cwd] -> its repo's top folder, or "" outside a repo
     cx.timer.every(1000, (cx) => this.tick(cx));
   }
 
@@ -45,11 +48,16 @@ export default class Actions extends View {
     const machine = space.machine ?? null;
     const shell = terminals().find((x) => x.name === "lumi-shell" && (machine ? x.address.startsWith(`${machine}/`) : !x.address.includes("/")));
     const program = shell?.agent ?? shell?.program?.name ?? null;
-    return { space, machine, folder: space.folder || null, shell, program, kind: shellKind(program) };
+    const f = focused();
+    if (f?.space === space.id && f.terminal && f.terminal !== shell?.address && f.cwd) this.lastCwd[space.id] = f.cwd;
+    const cwd = this.lastCwd[space.id] ?? null;
+    const repo = cwd ? this.repoOf[JSON.stringify([machine, cwd])] : null;
+    return { space, machine, folder: repo || space.folder || null, cwd, shell, program, kind: shellKind(program) };
   }
 
   tick(cx) {
     const w = this.where();
+    if (w?.cwd) this.findRepo(w.machine, w.cwd, cx);
     const key = keyOf(w);
     if (key !== this.key) {
       this.key = key;
@@ -64,6 +72,25 @@ export default class Actions extends View {
     const now = Date.now();
     if (!this.gitBusy && now - this.gitAt > 15000) this.readGit(w, key, cx);
     if (!this.prBusy && this.git?.slug && this.git.branch && now - this.prAt > 60000) this.readPr(key, cx);
+  }
+
+  // The repo a focused terminal is in, once per folder (worktrees come and go rarely).
+  findRepo(machine, cwd, cx) {
+    const k = JSON.stringify([machine, cwd]);
+    if (k in this.repoOf || this.repoBusy) return;
+    this.repoBusy = true;
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec("git", ["-C", cwd, "rev-parse", "--show-toplevel"], { on: machine }).catch(() => null);
+        if (!r) return; // git didn't run (the machine went away): asked again next tick
+        const top = r.code === 0 ? r.stdout.trim() : "";
+        // git answers C:/Users/… on Windows; the shell's cd and samePath expect the cwd's own separators.
+        this.repoOf[k] = top && cwd.includes("\\") ? top.replace(/\//g, "\\") : top;
+        if (top) cx.notify();
+      } finally {
+        this.repoBusy = false;
+      }
+    });
   }
 
   readGit(w, key, cx) {
