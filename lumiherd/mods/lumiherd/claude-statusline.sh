@@ -52,6 +52,9 @@ find "$lock" -maxdepth 0 -mmin +1 -exec rmdir {} + 2>/dev/null
 if mkdir "$lock" 2>/dev/null; then
   trap 'rmdir "$lock" 2>/dev/null' EXIT
   trap 'exit 1' HUP INT TERM
+  # A run stopped between its write and its mv (Windows, where sh is slow and Claude
+  # Code ends a line still drawing when the next is due) leaves its temp file behind.
+  find "$u" -maxdepth 1 -name 'claude.json.[0-9]*' -mmin +1 -exec rm -f {} + 2>/dev/null
   old=$(jq -c 'select(type == "object")' "$u/claude.json" 2>/dev/null) || old=
   [ -n "$old" ] || old=null
   printf '%s' "$in" | jq -ce --argjson old "$old" '
