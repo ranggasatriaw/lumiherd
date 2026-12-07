@@ -12,7 +12,7 @@ import { helpTopics } from "./help.js";
 import { props, closeOverlay, openOverlay, run, theme, shared, setShared, home, appHome, pickFolder, exec, machines, readTextFile, notify } from "herdr";
 import { shExec } from "./sh.js";
 
-export const DEFAULTS = { keepUpToDate: false, handoffRule: false, timeline: true, tasks: true, servers: true, usages: true, panelShell: true, actions: true, pet: true, agentPr: true, agentTask: true, claudeStatus: false, agyStatus: false, layout: "expanded", model: true, effort: true, context: true, since: true, cache: true, github: true, dirty: true, sync: true, prs: true, stars: true, issues: true,
+export const DEFAULTS = { keepUpToDate: false, handoffRule: false, timeline: true, tasks: true, servers: true, usages: true, panelShell: true, actions: true, pet: true, agentPr: true, agentTask: true, agentHover: true, claudeStatus: false, agyStatus: false, layout: "expanded", model: true, effort: true, context: true, since: true, cache: true, github: true, dirty: true, sync: true, prs: true, stars: true, issues: true,
   subModel: true, subEffort: true, subContext: true, subTime: true,
   usage: true, game: true, usageClaude: true, usageCodex: true, usageGemini: true, usageZai: true };
 // What sits around the work (the right panel's tabs, the small shell, Lumi): each
@@ -42,6 +42,7 @@ const AGENT_ITEMS = [
   ["cache", "Expired cache", "Click it to start fresh from a short recap"],
   ["agentPr", "Pull request", "#12 when its branch has an open PR; opens the PRs panel"],
   ["agentTask", "Task now", "A third line: the step it's on and how far (plan-progress); opens Tasks"],
+  ["agentHover", "Hover card", "Rest the pointer on an agent: what it last said, your last prompt to it, its task, its pull request"],
 ];
 // What a Claude subagent's row shows after its task (under its agent).
 const SUB_ITEMS = [

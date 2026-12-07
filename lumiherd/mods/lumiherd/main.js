@@ -11,7 +11,7 @@
 // files, unpushed/unpulled commits and open PRs, each one clickable.
 
 import { View, div, image, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, HoverCard } from "gpui-base";
 import { spaces, machines, panes, agents, terminals, setAgentOrder, run, openOverlay, exec, hc, home, appHome, readTextFile, theme, shared, setShared, watchFolder, window, layout, notify, focused, nextCommand } from "herdr";
 import { plan, plural } from "./close-plan.js";
 import { codexTitle, agentTask, isCodex, sentenceCase } from "./agent-name.js";
@@ -320,7 +320,7 @@ const dotted = (parts) => parts.flatMap((el, n) => (n ? [div().px(1).child("\u00
 
 // Agent rows' layout and what they show, until lumiherd-options says otherwise
 // (shared "sidebar.options"; the same defaults as there).
-const OPTIONS = { keepUpToDate: false, game: true, agentPr: true, agentTask: true, layout: "expanded", model: true, effort: true, context: true, since: true, cache: true, github: true, dirty: true, sync: true, prs: true, stars: true, issues: true,
+const OPTIONS = { keepUpToDate: false, game: true, agentPr: true, agentTask: true, agentHover: true, layout: "expanded", model: true, effort: true, context: true, since: true, cache: true, github: true, dirty: true, sync: true, prs: true, stars: true, issues: true,
   subModel: true, subEffort: true, subContext: true, subTime: true };
 
 // Model families with a logo of their own, a badge on the agent's icon.
@@ -982,10 +982,14 @@ export default class Spaces extends View {
   // click shows or hides them (subRows); hovered, in words.
   // The open pull request of the branch this terminal's folder is on (its space's when
   // the folder isn't listed): "#12" with the PR icon, a click shows it in the PRs panel. Null without one.
+  prOf(space, p) {
+    const g = (p.cwd && this.git[JSON.stringify([space.machine ?? null, p.cwd])]) || (!space.machine && space.folder ? this.git[where(space)] : null);
+    return g?.slug && g.branch ? this.prs[g.slug]?.byBranch?.[g.branch] ?? null : null;
+  }
+
   prChip(space, p, t) {
     if (!this.frame.options.prs || this.frame.options.agentPr === false) return null;
-    const g = (p.cwd && this.git[JSON.stringify([space.machine ?? null, p.cwd])]) || (!space.machine && space.folder ? this.git[where(space)] : null);
-    const pr = g?.slug && g.branch ? this.prs[g.slug]?.byBranch?.[g.branch] : null;
+    const pr = this.prOf(space, p);
     if (!pr) return null;
     return h_flex().id(`pr-chip-${p.pane}`).flex_none().h(16).px(4).gap(3).items_center().rounded(4).cursor_pointer()
       .text_size(10.5).text_color(pr.draft ? t.dim : t.accent).bg((pr.draft ? t.dim : t.accent) + "1f")
@@ -1331,6 +1335,8 @@ export default class Spaces extends View {
         .hover((s) => s.bg(t.hover))
         .on_hover((on, cx) => {
           if (on) this.hoverTerm = p.pane; else if (this.hoverTerm === p.pane) this.hoverTerm = null;
+          // The hover card's agent: kept after the pointer leaves, so the card stays filled while the pointer is on it.
+          if (on) this.peekPane = p.pane;
           // Lights up every row linked to it: its own ssh's, its subagents' and what
           // it started working elsewhere (each in its link's colour).
           if (on) this.hoverLink = { color: sshed ? this.linkColor(p.terminal) : null, visitor: sshed ? p.terminal : null, parent: p.terminal };
@@ -1376,9 +1382,43 @@ export default class Spaces extends View {
           .when(stat, (el) => el.child(this.statLine(info, t, a.address, agentTask(a, p.cwd), opt)))
           .when(Boolean(task), (el) => el.child(this.taskLine(task, p, t))))
         .when(Boolean(info) && !two, (el) => el.child(this.agentDetails(info, t, a, p, opt)));
+      // Resting on an agent opens its hover card (lumiherd-options' "Hover card").
+      const shown = a && opt.agentHover !== false
+        ? HoverCard.new(`card-${p.terminal}`).anchor("left_center").open_delay(600).close_delay(150).trigger(row)
+          .content(this.peekPane === p.pane ? this.agentCard(a, p, tab, info, t, this.prOf(space, p)) : div())
+        : row;
       // Its sub-agents nested under it (subRows), unless folded.
-      return [row, ...(a && this.subsShown(a.address) ? this.subRows(a, p, t, indent) : [])];
+      return [shown, ...(a && this.subsShown(a.address) ? this.subRows(a, p, t, indent) : [])];
     });
+  }
+
+  // An agent's hover card: what it last said (its status line to Herdr), your last
+  // prompt to it and when (claude-info.py), its plan-progress task with its step, and
+  // its branch's open pull request with its checks. Under privacy only its alias and state.
+  agentCard(a, p, tab, info, t, pr) {
+    const status = a.status === "blocked" ? ["Needs you", t.blocked] : a.status === "working" ? ["Working", t.working] : a.status === "done" ? ["Done", t.ansi2] : ["Idle", t.dim];
+    const said = terminals().find((x) => x.address === a.address)?.status?.msg ?? null;
+    const task = this.taskOf(a);
+    const ago = (sec) => { const m = Math.max(0, Math.round((Date.now() / 1000 - sec) / 60)); return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
+    const label = (text) => div().text_size(10.5).text_color(t.dim).child(text);
+    const body = (text) => div().text_size(12).line_height("17px").whitespace_normal().text_color(t.foreground).child(text);
+    const secret = isPrivate();
+    return v_flex().w(300).p(12).gap(8).rounded(10).border_1().border_color(t.border).bg(t.background).shadow_lg()
+      .child(h_flex().gap(8).items_center()
+        .child(div().flex_1().min_w(0).truncate().text_size(13).font_semibold().child(hide(agentName(a, tab, p.cwd), "agent")))
+        .child(div().flex_none().text_size(11).text_color(status[1]).child(status[0])))
+      .when(secret, (el) => el.child(label("Hidden: privacy is on")))
+      .when(!secret && Boolean(said), (el) => el.child(v_flex().gap(2).child(label("It says")).child(body(said))))
+      .when(!secret && Boolean(info?.prompt), (el) => el.child(v_flex().gap(2)
+        .child(label(info.promptAt ? `Your last prompt · ${ago(info.promptAt)}` : "Your last prompt"))
+        .child(div().max_h(68).overflow_hidden().child(body(info.prompt)))))
+      .when(!secret && Boolean(task), (el) => el.child(v_flex().gap(2)
+        .child(label(`Task · ${task.done}/${task.total}`))
+        .child(body(task.step ? `${task.title} › ${task.step}` : task.title))))
+      .when(!secret && Boolean(pr), (el) => el.child(v_flex().gap(2)
+        .child(label("Pull request"))
+        .child(body(`#${pr.number}${pr.draft ? " (draft)" : ""}${pr.ci === "pass" ? " · checks passed" : pr.ci === "fail" ? " · checks failed" : pr.ci === "pending" ? " · checks running" : ""}`))))
+      .when(!secret && !said && !info?.prompt && !task && !pr, (el) => el.child(label("Nothing more to show yet")));
   }
 
   // Double-click: rename it, as the pane menu's Rename does (lumiherd-rename: an
@@ -2380,6 +2420,7 @@ export default class Spaces extends View {
       for (const line of r.stdout.split("\n")) {
         if (line && !line.startsWith("#")) info.dirty++;
         else if (line.startsWith("# branch.head ")) info.branch = line.slice(14);
+        else if (line.startsWith("# branch.upstream ")) info.upstream = line.slice(18);
         else if (line.startsWith("# branch.ab ")) {
           const [a, b] = line.slice(12).split(" ");
           info.ahead = Math.abs(parseInt(a, 10)) || 0;
@@ -2395,8 +2436,11 @@ export default class Spaces extends View {
         const l = /gitlab\.com[:/]+([^/]+(?:\/[^/]+?)+?)(?:\.git)?\/?$/.exec(url ?? "");
         if (l) { info.web = `https://gitlab.com/${l[1]}`; info.slug = l[1]; info.host = "gitlab"; break; }
       }
+      const was = this.git[key];
       this.git[key] = info;
       if (!on) this.watch(repo, cx);
+      // A push (a new upstream, or commits no longer ahead) is often followed by a new PR.
+      if (was && info.slug && was.branch === info.branch && info.upstream && (!was.upstream || was.ahead > info.ahead)) this.prsSoon(info, cx);
     } catch {
       // Couldn't ask (the machine is away): keep what it showed, look again later.
       this.git[key] ??= null;
@@ -2763,6 +2807,15 @@ export default class Spaces extends View {
       const list = JSON.parse(r.stdout).filter((m) => this.write[g.slug] !== false || m.author?.username === me || asked(m));
       this.prs[g.slug] = { open: list.length, review: list.filter(asked).length };
     }
+  }
+
+  // A repo's PRs counted again over the next minutes, without waiting for REMOTE.
+  prsSoon(g, cx) {
+    if (g.host !== "github") return;
+    for (const wait of [20000, 60000, 180000]) cx.timer.after(wait, (cx) => cx.spawn(async (cx) => {
+      try { await this.githubCounts(g); } catch {}
+      cx.notify();
+    }));
   }
 
   // Each repo in the list, one after another: fetch, then count its open
