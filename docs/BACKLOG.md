@@ -11,23 +11,17 @@ Sources: [T3 Code](https://github.com/pingdotgg/t3code), [Orca](https://github.c
   reads the PR: a "Fix checks" / "Send review" button that takes the failing
   checks (`gh pr checks`) and review comments and sends them to the space's agent
   with `hc send`.
-- **New worktree with an agent in one step** (Orca's create dialog: branch, source,
-  agent; T3's worktree per thread). "New worktree…" in the + menu: make the
-  worktree from a chosen branch and open an agent in it.
 - **Diff panel with line notes** (both). A right-panel view of the diff in the
   agent's worktree; click a line, write a note, send the notes to the agent as one
   prompt.
-- **Hand off to another agent** (T3: Claude hands a task to Codex). The Hand off
-  dialog moves work to another space; add a choice of agent (Codex, GLM through
-  omp), with the same brief.
-- **Phone notification when an agent needs you** (both have phone apps). Lumi Pet
-  already knows "needs you"; push it through ntfy or Telegram. Needs an outside
-  service: Rangga decides which.
 - **Jump anywhere** (Orca). The switcher covers agents; extend it to spaces and
   tabs on every machine.
 
-Left out: a chat UI in place of the terminal, a browser design mode, Slack and
-Linear bots, phone emulators. Outside what Herdr mods are for.
+Left out: a new-worktree button and handing off to another agent (agents already
+make worktrees and call Codex or GLM for second opinions themselves); a phone
+notification when an agent needs you (Lumi Assist covers it); a chat UI in
+place of the terminal, a browser design mode, Slack and Linear bots and phone
+emulators, which are outside what Herdr mods are for.
 
 ## Smaller items
 
