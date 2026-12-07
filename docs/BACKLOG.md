@@ -32,4 +32,3 @@ Linear bots, phone emulators. Outside what Herdr mods are for.
 ## Smaller items
 
 - `codex.sh` on Windows.
-- Report the copy-on-select bug to Herdr.
