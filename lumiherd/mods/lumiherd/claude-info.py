@@ -7,9 +7,10 @@
 #   ~/.claude/projects/<folder>/<session>.jsonl   its conversation: model, effort
 #                                   (the last API request), context (the last reply's
 #                                   input tokens), when the prompt cache runs out,
-#                                   when it last replied, ultracode, and the folder
+#                                   when it last replied, ultracode, the folder
 #                                   it works in now (a worktree it entered: its
-#                                   process stays where it started)
+#                                   process stays where it started), and your last
+#                                   prompt to it and when
 # Writes ~/.cache/lumiherd/agents/<terminal>.json for each (only when it changed) and
 # prints them all as one JSON object keyed by terminal. Python 3, standard library.
 import glob, json, os, re, subprocess, sys, time
@@ -147,6 +148,22 @@ def window(mid, used):
     return 1_000_000 if used > w else w
 
 
+def said(j):
+    """What the person typed, for a user entry that is a prompt: not a tool's result,
+    a command's output, a reminder Claude Code added, or a subagent's."""
+    if j.get("type") != "user" or j.get("isSidechain") or j.get("isMeta"):
+        return None
+    content = (j.get("message") or {}).get("content")
+    if isinstance(content, list):
+        if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
+            return None
+        content = " ".join(b.get("text", "") for b in content if isinstance(b, dict) and b.get("type") == "text")
+    if not isinstance(content, str):
+        return None
+    text = content.strip()
+    return None if not text or text.startswith("<") else text
+
+
 def read(path):
     with open(path, "rb") as f:
         f.seek(0, 2)
@@ -156,11 +173,11 @@ def read(path):
     lines = data.split(b"\n")
     if size > TAIL:
         lines = lines[1:]
-    reply = request = None
+    reply = request = prompt = None
     ultra = None
     cwd = None
     for raw in reversed(lines):
-        if reply and request and ultra is not None and cwd is not None:
+        if reply and request and prompt and ultra is not None and cwd is not None:
             break
         if not raw.strip():
             continue
@@ -185,6 +202,14 @@ def read(path):
                 hit = re.findall(r"Ultracode o(n|ff)", text)
                 if hit:
                     ultra = hit[-1] == "n"
+        if prompt is None and b'"type":"user"' in raw:
+            try:
+                j = json.loads(raw)
+            except Exception:
+                j = {}
+            text = said(j)
+            if text:
+                prompt = (text[:400], seconds(j.get("timestamp") or ""))
         if (reply is None and b'"type":"assistant"' in raw) or (request is None and b'"type":"api-request"' in raw):
             try:
                 j = json.loads(raw)
@@ -194,7 +219,8 @@ def read(path):
                 reply = j
             elif j.get("type") == "api-request" and request is None and j.get("querySource", "repl_main_thread") == "repl_main_thread":
                 request = j
-    info = {"model": None, "id": None, "effort": None, "ultracode": bool(ultra), "lastAt": None, "context": None, "cacheUntil": None, "transcript": path, "cwd": cwd}
+    info = {"model": None, "id": None, "effort": None, "ultracode": bool(ultra), "lastAt": None, "context": None, "cacheUntil": None, "transcript": path, "cwd": cwd,
+            "prompt": prompt[0] if prompt else None, "promptAt": prompt[1] if prompt else None}
     params = (request or {}).get("params") or {}
     mid = params.get("model") or ((reply or {}).get("message") or {}).get("model")
     info["id"] = mid

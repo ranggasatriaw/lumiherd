@@ -11,7 +11,7 @@
 // files, unpushed/unpulled commits and open PRs, each one clickable.
 
 import { View, div, image, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, HoverCard } from "gpui-base";
 import { spaces, machines, panes, agents, terminals, setAgentOrder, run, openOverlay, exec, hc, home, appHome, readTextFile, theme, shared, setShared, watchFolder, window, layout, notify, focused, nextCommand } from "herdr";
 import { plan, plural } from "./close-plan.js";
 import { codexTitle, agentTask, isCodex, sentenceCase } from "./agent-name.js";
@@ -320,7 +320,7 @@ const dotted = (parts) => parts.flatMap((el, n) => (n ? [div().px(1).child("\u00
 
 // Agent rows' layout and what they show, until lumiherd-options says otherwise
 // (shared "sidebar.options"; the same defaults as there).
-const OPTIONS = { keepUpToDate: false, game: true, agentPr: true, agentTask: true, layout: "expanded", model: true, effort: true, context: true, since: true, cache: true, github: true, dirty: true, sync: true, prs: true, stars: true, issues: true,
+const OPTIONS = { keepUpToDate: false, game: true, agentPr: true, agentTask: true, agentHover: true, layout: "expanded", model: true, effort: true, context: true, since: true, cache: true, github: true, dirty: true, sync: true, prs: true, stars: true, issues: true,
   subModel: true, subEffort: true, subContext: true, subTime: true };
 
 // Model families with a logo of their own, a badge on the agent's icon.
@@ -1331,6 +1331,8 @@ export default class Spaces extends View {
         .hover((s) => s.bg(t.hover))
         .on_hover((on, cx) => {
           if (on) this.hoverTerm = p.pane; else if (this.hoverTerm === p.pane) this.hoverTerm = null;
+          // The hover card's agent: kept after the pointer leaves, so the card stays filled while the pointer is on it.
+          if (on) this.peekPane = p.pane;
           // Lights up every row linked to it: its own ssh's, its subagents' and what
           // it started working elsewhere (each in its link's colour).
           if (on) this.hoverLink = { color: sshed ? this.linkColor(p.terminal) : null, visitor: sshed ? p.terminal : null, parent: p.terminal };
@@ -1376,9 +1378,40 @@ export default class Spaces extends View {
           .when(stat, (el) => el.child(this.statLine(info, t, a.address, agentTask(a, p.cwd), opt)))
           .when(Boolean(task), (el) => el.child(this.taskLine(task, p, t))))
         .when(Boolean(info) && !two, (el) => el.child(this.agentDetails(info, t, a, p, opt)));
+      // Resting on an agent opens its hover card (lumiherd-options' "Hover card").
+      const shown = a && opt.agentHover !== false
+        ? HoverCard.new(`card-${p.terminal}`).anchor("top_left").open_delay(600).close_delay(150).trigger(row)
+          .content(this.peekPane === p.pane ? this.agentCard(a, p, tab, info, t) : div())
+        : row;
       // Its sub-agents nested under it (subRows), unless folded.
-      return [row, ...(a && this.subsShown(a.address) ? this.subRows(a, p, t, indent) : [])];
+      return [shown, ...(a && this.subsShown(a.address) ? this.subRows(a, p, t, indent) : [])];
     });
+  }
+
+  // An agent's hover card: what it last said (its status line to Herdr), your last
+  // prompt to it and when (claude-info.py), and its plan-progress task with its step.
+  // Under privacy only its alias and state.
+  agentCard(a, p, tab, info, t) {
+    const status = a.status === "blocked" ? ["Needs you", t.blocked] : a.status === "working" ? ["Working", t.working] : a.status === "done" ? ["Done", t.ansi2] : ["Idle", t.dim];
+    const said = terminals().find((x) => x.address === a.address)?.status?.msg ?? null;
+    const task = this.taskOf(a);
+    const ago = (sec) => { const m = Math.max(0, Math.round((Date.now() / 1000 - sec) / 60)); return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
+    const label = (text) => div().text_size(10.5).text_color(t.dim).child(text);
+    const body = (text) => div().text_size(12).line_height("17px").whitespace_normal().text_color(t.foreground).child(text);
+    const secret = isPrivate();
+    return v_flex().w(300).p(12).gap(8).rounded(10).border_1().border_color(t.border).bg(t.background).shadow_lg()
+      .child(h_flex().gap(8).items_center()
+        .child(div().flex_1().min_w(0).truncate().text_size(13).font_semibold().child(hide(agentName(a, tab, p.cwd), "agent")))
+        .child(div().flex_none().text_size(11).text_color(status[1]).child(status[0])))
+      .when(secret, (el) => el.child(label("Hidden: privacy is on")))
+      .when(!secret && Boolean(said), (el) => el.child(v_flex().gap(2).child(label("It says")).child(body(said))))
+      .when(!secret && Boolean(info?.prompt), (el) => el.child(v_flex().gap(2)
+        .child(label(info.promptAt ? `Your last prompt · ${ago(info.promptAt)}` : "Your last prompt"))
+        .child(div().max_h(68).overflow_hidden().child(body(info.prompt)))))
+      .when(!secret && Boolean(task), (el) => el.child(v_flex().gap(2)
+        .child(label(`Task · ${task.done}/${task.total}`))
+        .child(body(task.step ? `${task.title} › ${task.step}` : task.title))))
+      .when(!secret && !said && !info?.prompt && !task, (el) => el.child(label("Nothing more to show yet")));
   }
 
   // Double-click: rename it, as the pane menu's Rename does (lumiherd-rename: an
