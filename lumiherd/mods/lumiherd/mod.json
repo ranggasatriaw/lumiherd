@@ -4,5 +4,61 @@
   "cloned_from": {
     "name": "spaces-projects",
     "version": "0.1.11"
-  }
+  },
+  "palette": [
+    {
+      "title": "Switch agent",
+      "command": "lumiherd.switcher",
+      "group": "Lumiherd",
+      "words": "agents recent cmd tab"
+    },
+    {
+      "title": "Lumiherd help & options",
+      "command": "lumiherd.options",
+      "group": "Lumiherd",
+      "words": "settings"
+    },
+    {
+      "title": "Privacy on/off",
+      "command": "lumiherd.privacy",
+      "group": "Lumiherd",
+      "words": "hide names aliases eye"
+    },
+    {
+      "title": "Show Files",
+      "command": "lumiherd.panel-files",
+      "group": "Lumiherd",
+      "words": "panel"
+    },
+    {
+      "title": "Show Changes",
+      "command": "lumiherd.panel-changes",
+      "group": "Lumiherd",
+      "words": "panel diff git"
+    },
+    {
+      "title": "Show Timeline",
+      "command": "lumiherd.panel-prompts",
+      "group": "Lumiherd",
+      "words": "panel prompts"
+    },
+    {
+      "title": "Show Tasks",
+      "command": "lumiherd.panel-tasks",
+      "group": "Lumiherd",
+      "words": "panel plan progress"
+    },
+    {
+      "title": "Show Usages",
+      "command": "lumiherd.panel-usages",
+      "group": "Lumiherd",
+      "words": "panel cost tokens"
+    },
+    {
+      "title": "Show Servers",
+      "command": "lumiherd.panel-servers",
+      "group": "Lumiherd",
+      "words": "panel ports"
+    }
+  ]
 }
