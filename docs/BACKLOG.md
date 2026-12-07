@@ -14,14 +14,12 @@ Sources: [T3 Code](https://github.com/pingdotgg/t3code), [Orca](https://github.c
 - **Diff panel with line notes** (both). A right-panel view of the diff in the
   agent's worktree; click a line, write a note, send the notes to the agent as one
   prompt.
-- **Phone notification when an agent needs you** (both have phone apps). Lumi Pet
-  already knows "needs you"; push it through ntfy or Telegram. Needs an outside
-  service: Rangga decides which.
 - **Jump anywhere** (Orca). The switcher covers agents; extend it to spaces and
   tabs on every machine.
 
 Left out: a new-worktree button and handing off to another agent (agents already
-make worktrees and call Codex or GLM for second opinions themselves); a chat UI in
+make worktrees and call Codex or GLM for second opinions themselves); a phone
+notification when an agent needs you (Lumi Assist covers it); a chat UI in
 place of the terminal, a browser design mode, Slack and Linear bots and phone
 emulators, which are outside what Herdr mods are for.
 
