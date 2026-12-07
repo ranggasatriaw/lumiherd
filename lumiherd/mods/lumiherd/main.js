@@ -402,6 +402,8 @@ export default class Spaces extends View {
     // Other computers' Projects and Chats (lumiherd-options, per computer) and
     // the projects found there, by machine name; looked for over SSH, less often.
     try { this.remote = JSON.parse(localStorage.getItem("remote.projects") ?? "{}"); } catch { this.remote = {}; }
+    // Known computers are scanned again only when something changes there.
+    this.shareRemote(this.remote);
     // What was found on each, for the menus' Pin/Unpin (lumiherd-menu, lumiherd-new-menu).
     const autoOn = Object.fromEntries(Object.entries(this.remote).map(([m, f]) => [m, f.dirs ?? []]));
     if (JSON.stringify(autoOn) !== JSON.stringify(shared("projects.autoOn") ?? {})) setShared("projects.autoOn", autoOn);
@@ -863,7 +865,14 @@ export default class Spaces extends View {
           localStorage.setItem("agents.lastWork", JSON.stringify(this.lastWork));
         }
         // plan-progress's tasks (a Claude Code plugin): its store, "plans:<session id>" -> bars.
+        // Session ids are unique, so every computer's go in one map: this one's, and those of
+        // connected computers with a Claude Code agent.
         const plans = (await readPlans().catch(() => null)) ?? {};
+        const claudeOn = new Set(agents().filter((a) => a.address.includes("/") && isClaude(a)).map((a) => a.address.split("/")[0]));
+        for (const m of claudeOn) {
+          if (!this.machines.some((x) => x.name === m && x.state === "connected")) continue;
+          Object.assign(plans, (await readPlans(m, this.remote[m]?.home).catch(() => null)) ?? {});
+        }
         // Pi's model, thinking level and context: its footer, per terminal.
         const pi = {};
         for (const a of agents()) {
@@ -2028,6 +2037,14 @@ export default class Spaces extends View {
   // first usual folder there) and the projects in it. Kept (localStorage) and
   // looked for again only when a computer connects again or its folders change;
   // never while it's away. `only`: just these computers.
+  // What the other mods read of the computers' scans: their projects, places and home.
+  shareRemote(all) {
+    const autoOn = Object.fromEntries(Object.entries(all).map(([m, f]) => [m, f.dirs ?? []]));
+    if (JSON.stringify(autoOn) !== JSON.stringify(shared("projects.autoOn") ?? {})) setShared("projects.autoOn", autoOn);
+    const shown = Object.fromEntries(Object.entries(all).map(([m, f]) => [m, { chats: f.chats, projects: f.projects, home: f.home }]));
+    if (JSON.stringify(shown) !== JSON.stringify(shared("lumiherd.remoteLocations") ?? {})) setShared("lumiherd.remoteLocations", shown);
+  }
+
   scanRemote(cx, only = null) {
     const set = shared("sidebar.options")?.computers ?? {};
     const up = this.machines.filter((m) => m.state === "connected").map((m) => m.name)
@@ -2050,10 +2067,7 @@ export default class Spaces extends View {
         } catch {}
       }
       const all = { ...this.remote, ...found };
-      const autoOn = Object.fromEntries(Object.entries(all).map(([m, f]) => [m, f.dirs ?? []]));
-      if (JSON.stringify(autoOn) !== JSON.stringify(shared("projects.autoOn") ?? {})) setShared("projects.autoOn", autoOn);
-      const shown = Object.fromEntries(Object.entries(all).map(([m, f]) => [m, { chats: f.chats, projects: f.projects }]));
-      if (JSON.stringify(shown) !== JSON.stringify(shared("lumiherd.remoteLocations") ?? {})) setShared("lumiherd.remoteLocations", shown);
+      this.shareRemote(all);
       if (JSON.stringify(all) !== JSON.stringify(this.remote)) {
         this.remote = all;
         localStorage.setItem("remote.projects", JSON.stringify(all));

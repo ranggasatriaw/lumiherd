@@ -5,6 +5,8 @@
 // ~/.claude/plugins/store/plan-progress_*.json ("plans:<session id>"). The session
 // running in each terminal comes from claude-info.py (Lumiherd's sidebar runs it):
 // ~/.cache/lumiherd/agents/<terminal>.json names its transcript, <session id>.jsonl.
+// For an agent on another computer both files are read there (its home from the
+// sidebar: shared "lumiherd.remoteLocations").
 // Each task: its title and state, a dotted track like the bars plan-progress draws
 // in Claude desktop (its colors, a pill naming the step it's at, a line at each
 // stage's end, a light wave streaming while it's working or waiting for you), then
@@ -47,11 +49,13 @@ export default class Tasks extends View {
     this.busy = true;
     cx.spawn(async (cx) => {
       try {
-        const info = await readTextFile(`${home()}/.cache/lumiherd/agents/${this.agent}.json`).catch(() => null);
+        const [m, t] = this.agent.includes("/") ? this.agent.split("/") : [null, this.agent];
+        const at = m ? shared("lumiherd.remoteLocations")?.[m]?.home : home();
+        const info = at ? await readTextFile(`${at.replace(/\\/g, "/")}/.cache/lumiherd/agents/${t}.json`, m ? { on: m } : {}).catch(() => null) : null;
         let session = null;
         try { session = sessionOf(JSON.parse(info)?.transcript); } catch {}
         if (!session) return this.show(cx, [], "Tasks show for Claude Code agents");
-        const store = await readPlans().catch(() => null);
+        const store = await readPlans(m, at).catch(() => null);
         if (!store) return this.show(cx, [], "Needs the plan-progress plugin in Claude Code");
         const plans = store[session] ?? [];
         this.show(cx, plans, plans.length ? "" : "No tasks in this session");
