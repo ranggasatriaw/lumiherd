@@ -1,4 +1,55 @@
 {
+  "options": {
+    "fade": {
+      "kind": "choice",
+      "label": "Fade other panes",
+      "description": "How much the panes you're not in fade.",
+      "default": "off",
+      "choices": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "light",
+          "label": "Light"
+        },
+        {
+          "value": "strong",
+          "label": "Strong"
+        }
+      ],
+      "set": {
+        "off": {
+          "main": {
+            "content": {
+              "pane": {
+                "veil": null
+              }
+            }
+          }
+        },
+        "light": {
+          "main": {
+            "content": {
+              "pane": {
+                "veil": 0.25
+              }
+            }
+          }
+        },
+        "strong": {
+          "main": {
+            "content": {
+              "pane": {
+                "veil": 0.45
+              }
+            }
+          }
+        }
+      }
+    }
+  },
   "id": "root",
   "cloned_from": {
     "name": "main",

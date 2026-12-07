@@ -443,6 +443,7 @@ export default class Spaces extends View {
     this.armed = null; // ↑ clicked once: { repo, until }; a second click pushes
     this.sel = new Set(); // Ctrl+clicked rows: "s:<space>", "p:<pane>", "d:<project folder>"
     // Keys bound to this mod (keys.json, layout:lumiherd): cmd-w is "lumiherd.close-tab", cmd-shift-w "lumiherd.close-pane".
+    // The rest come from the command palette (mod.json's "palette").
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
@@ -450,6 +451,10 @@ export default class Spaces extends View {
         // Cmd+Tab for agents (lumiherd-switcher), most recent first.
         if (c === "switcher") { this.trackRecent(); openOverlay({ mod: "lumiherd-switcher", kind: "dialog", width: 460, height: Math.min(520, 12 + 35 * Math.max(1, agents().length)) }); }
         if (c === "close-pane") { const f = focused(); if (f?.pane) closeAsk({ panes: [f.pane] }); }
+        if (c === "options") openOverlay({ mod: "lumiherd-options", kind: "dialog", width: 740, height: 600 });
+        if (c === "privacy") setShared("lumiherd.private", !shared("lumiherd.private"));
+        // panel-<id>: show that child of the right panel (lumiherd-tabs hides it again if it's switched off).
+        if (c.startsWith("panel-")) { run("layout.select", { stack: "panel-body", child: c.slice(6) }); run("layout.show", { id: "panel" }); }
         cx.notify();
       }
     });
@@ -941,7 +946,8 @@ export default class Spaces extends View {
 
   // How long ago an agent last worked: "3m", "2h", "1d" (null when unknown).
   since(a, i) {
-    const at = Math.max(this.lastWork[a.address] ?? 0, (i?.lastAt ?? 0) * 1000);
+    // a.since: when Herdr saw its state change (it stopped working), kept across reloads of this mod.
+    const at = Math.max(this.lastWork[a.address] ?? 0, (i?.lastAt ?? 0) * 1000, a.since ?? 0);
     if (!at) return null;
     const m = Math.max(0, Math.round((Date.now() - at) / 60000));
     return m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
