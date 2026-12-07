@@ -1380,7 +1380,7 @@ export default class Spaces extends View {
         .when(Boolean(info) && !two, (el) => el.child(this.agentDetails(info, t, a, p, opt)));
       // Resting on an agent opens its hover card (lumiherd-options' "Hover card").
       const shown = a && opt.agentHover !== false
-        ? HoverCard.new(`card-${p.terminal}`).anchor("top_left").open_delay(600).close_delay(150).trigger(row)
+        ? HoverCard.new(`card-${p.terminal}`).anchor("left_center").open_delay(600).close_delay(150).trigger(row)
           .content(this.peekPane === p.pane ? this.agentCard(a, p, tab, info, t) : div())
         : row;
       // Its sub-agents nested under it (subRows), unless folded.
