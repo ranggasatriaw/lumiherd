@@ -982,10 +982,14 @@ export default class Spaces extends View {
   // click shows or hides them (subRows); hovered, in words.
   // The open pull request of the branch this terminal's folder is on (its space's when
   // the folder isn't listed): "#12" with the PR icon, a click shows it in the PRs panel. Null without one.
+  prOf(space, p) {
+    const g = (p.cwd && this.git[JSON.stringify([space.machine ?? null, p.cwd])]) || (!space.machine && space.folder ? this.git[where(space)] : null);
+    return g?.slug && g.branch ? this.prs[g.slug]?.byBranch?.[g.branch] ?? null : null;
+  }
+
   prChip(space, p, t) {
     if (!this.frame.options.prs || this.frame.options.agentPr === false) return null;
-    const g = (p.cwd && this.git[JSON.stringify([space.machine ?? null, p.cwd])]) || (!space.machine && space.folder ? this.git[where(space)] : null);
-    const pr = g?.slug && g.branch ? this.prs[g.slug]?.byBranch?.[g.branch] : null;
+    const pr = this.prOf(space, p);
     if (!pr) return null;
     return h_flex().id(`pr-chip-${p.pane}`).flex_none().h(16).px(4).gap(3).items_center().rounded(4).cursor_pointer()
       .text_size(10.5).text_color(pr.draft ? t.dim : t.accent).bg((pr.draft ? t.dim : t.accent) + "1f")
@@ -1381,7 +1385,7 @@ export default class Spaces extends View {
       // Resting on an agent opens its hover card (lumiherd-options' "Hover card").
       const shown = a && opt.agentHover !== false
         ? HoverCard.new(`card-${p.terminal}`).anchor("left_center").open_delay(600).close_delay(150).trigger(row)
-          .content(this.peekPane === p.pane ? this.agentCard(a, p, tab, info, t) : div())
+          .content(this.peekPane === p.pane ? this.agentCard(a, p, tab, info, t, this.prOf(space, p)) : div())
         : row;
       // Its sub-agents nested under it (subRows), unless folded.
       return [shown, ...(a && this.subsShown(a.address) ? this.subRows(a, p, t, indent) : [])];
@@ -1389,9 +1393,9 @@ export default class Spaces extends View {
   }
 
   // An agent's hover card: what it last said (its status line to Herdr), your last
-  // prompt to it and when (claude-info.py), and its plan-progress task with its step.
-  // Under privacy only its alias and state.
-  agentCard(a, p, tab, info, t) {
+  // prompt to it and when (claude-info.py), its plan-progress task with its step, and
+  // its branch's open pull request with its checks. Under privacy only its alias and state.
+  agentCard(a, p, tab, info, t, pr) {
     const status = a.status === "blocked" ? ["Needs you", t.blocked] : a.status === "working" ? ["Working", t.working] : a.status === "done" ? ["Done", t.ansi2] : ["Idle", t.dim];
     const said = terminals().find((x) => x.address === a.address)?.status?.msg ?? null;
     const task = this.taskOf(a);
@@ -1411,7 +1415,10 @@ export default class Spaces extends View {
       .when(!secret && Boolean(task), (el) => el.child(v_flex().gap(2)
         .child(label(`Task · ${task.done}/${task.total}`))
         .child(body(task.step ? `${task.title} › ${task.step}` : task.title))))
-      .when(!secret && !said && !info?.prompt && !task, (el) => el.child(label("Nothing more to show yet")));
+      .when(!secret && Boolean(pr), (el) => el.child(v_flex().gap(2)
+        .child(label("Pull request"))
+        .child(body(`#${pr.number}${pr.draft ? " (draft)" : ""}${pr.ci === "pass" ? " · checks passed" : pr.ci === "fail" ? " · checks failed" : pr.ci === "pending" ? " · checks running" : ""}`))))
+      .when(!secret && !said && !info?.prompt && !task && !pr, (el) => el.child(label("Nothing more to show yet")));
   }
 
   // Double-click: rename it, as the pane menu's Rename does (lumiherd-rename: an
@@ -2413,6 +2420,7 @@ export default class Spaces extends View {
       for (const line of r.stdout.split("\n")) {
         if (line && !line.startsWith("#")) info.dirty++;
         else if (line.startsWith("# branch.head ")) info.branch = line.slice(14);
+        else if (line.startsWith("# branch.upstream ")) info.upstream = line.slice(18);
         else if (line.startsWith("# branch.ab ")) {
           const [a, b] = line.slice(12).split(" ");
           info.ahead = Math.abs(parseInt(a, 10)) || 0;
@@ -2428,8 +2436,11 @@ export default class Spaces extends View {
         const l = /gitlab\.com[:/]+([^/]+(?:\/[^/]+?)+?)(?:\.git)?\/?$/.exec(url ?? "");
         if (l) { info.web = `https://gitlab.com/${l[1]}`; info.slug = l[1]; info.host = "gitlab"; break; }
       }
+      const was = this.git[key];
       this.git[key] = info;
       if (!on) this.watch(repo, cx);
+      // A push (a new upstream, or commits no longer ahead) is often followed by a new PR.
+      if (was && info.slug && was.branch === info.branch && info.upstream && (!was.upstream || was.ahead > info.ahead)) this.prsSoon(info, cx);
     } catch {
       // Couldn't ask (the machine is away): keep what it showed, look again later.
       this.git[key] ??= null;
@@ -2796,6 +2807,15 @@ export default class Spaces extends View {
       const list = JSON.parse(r.stdout).filter((m) => this.write[g.slug] !== false || m.author?.username === me || asked(m));
       this.prs[g.slug] = { open: list.length, review: list.filter(asked).length };
     }
+  }
+
+  // A repo's PRs counted again over the next minutes, without waiting for REMOTE.
+  prsSoon(g, cx) {
+    if (g.host !== "github") return;
+    for (const wait of [20000, 60000, 180000]) cx.timer.after(wait, (cx) => cx.spawn(async (cx) => {
+      try { await this.githubCounts(g); } catch {}
+      cx.notify();
+    }));
   }
 
   // Each repo in the list, one after another: fetch, then count its open
