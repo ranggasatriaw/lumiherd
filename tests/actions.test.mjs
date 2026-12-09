@@ -115,3 +115,46 @@ test("scriptButtons: a script without +x runs through sh", () => {
   const b = scriptButtons({ files: ["a.sh", "b.sh"], plain: ["b.sh"] }, "posix");
   assert.deepEqual(b.map((x) => x.cmd), ["./a.sh", "sh b.sh"]);
 });
+
+import { failedChecks, checksPrompt, reviewPrompt, agentButtons } from "../lumiherd/mods/lumiherd-actions/actions.js";
+
+test("failedChecks", () => {
+  const rollup = [
+    { __typename: "CheckRun", name: "check", workflowName: "ci", conclusion: "SUCCESS", detailsUrl: "https://github.com/o/r/actions/runs/1/job/2" },
+    { __typename: "CheckRun", name: "lint", workflowName: "ci", conclusion: "FAILURE", detailsUrl: "https://github.com/o/r/actions/runs/47/job/9" },
+    { __typename: "CheckRun", name: "e2e", workflowName: "", conclusion: "TIMED_OUT", detailsUrl: "https://example.com/x" },
+    { __typename: "CheckRun", name: "slow", status: "IN_PROGRESS", conclusion: "" },
+    { __typename: "StatusContext", context: "vercel", state: "ERROR", targetUrl: "https://vercel.com/x" },
+  ];
+  assert.deepEqual(failedChecks(rollup), [
+    { name: "ci / lint", run: "47", url: "https://github.com/o/r/actions/runs/47/job/9" },
+    { name: "e2e", run: null, url: "https://example.com/x" },
+    { name: "vercel", run: null, url: "https://vercel.com/x" },
+  ]);
+  assert.deepEqual(failedChecks(null), []);
+});
+
+test("checksPrompt", () => {
+  assert.equal(checksPrompt(12, [{ name: "ci / lint", run: "47", url: "u1" }, { name: "vercel", run: null, url: "u2" }]),
+    "PR #12's checks failed: ci / lint (read it with `gh run view 47 --log-failed`); vercel (u2). Find why, fix it, run the checks locally where you can, and push.");
+});
+
+test("reviewPrompt", () => {
+  const p = reviewPrompt(12, [
+    { author: "ana", path: "src/a.js", line: 4, body: "Rename\nthis" },
+    { author: "bo", path: null, line: null, body: "x".repeat(700) },
+  ]);
+  assert.ok(p.startsWith("PR #12 has review comments to address: [ana on src/a.js:4] Rename this; [bo] xxx"));
+  assert.ok(p.includes("…"));
+  assert.ok(p.endsWith("Address each one, reply where you disagree, and push."));
+  assert.ok(p.length < 900);
+});
+
+test("agentButtons", () => {
+  assert.deepEqual(agentButtons(null, [], []), []);
+  const pr = { number: 3, state: "OPEN" };
+  const b = agentButtons(pr, [{ name: "lint", run: "1", url: "u" }], [{ author: "a", path: "f", line: 1, body: "b" }]);
+  assert.deepEqual(b.map((x) => [x.id, x.label, x.send]), [["fix-checks", "Fix checks", true], ["send-review", "Send review", true]]);
+  assert.equal(b[0].cmd, checksPrompt(3, [{ name: "lint", run: "1", url: "u" }]));
+  assert.deepEqual(agentButtons({ number: 3, state: "MERGED" }, [{ name: "x", run: null, url: "u" }], []), []);
+});

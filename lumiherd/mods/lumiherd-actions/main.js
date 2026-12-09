@@ -5,16 +5,18 @@
 // folder, so its output shows there and runs with that computer's own logins.
 // Row 1: "cd here" while the shell is in another folder, the branch's PR (#31 ·
 // behind main), then Update branch / Pull / Push / Create PR / Clean up as they
-// apply (actions.js). Row 2: the repo's root *.sh (or *.ps1 in PowerShell),
-// package.json scripts and Makefile targets.
+// apply (actions.js), and Fix checks / Send review, which send the PR's failed
+// checks or open review comments to the agent in that last focused terminal.
+// Row 2: the repo's root *.sh (or *.ps1 in PowerShell), package.json scripts and
+// Makefile targets.
 // Data: spaces(), focused() and terminals() (the space, its folder and machine; the
-// focused terminal's cwd; the shell's cwd and program); git on the space's machine; the PR from gh on this computer
-// with --repo (gh over SSH on Windows can't read Credential Manager).
+// focused terminal's cwd; the shell's cwd and program); git on the space's machine; the PR, its checks and
+// its unresolved review threads from gh on this computer with --repo (gh over SSH on Windows can't read Credential Manager).
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, exec, hc, spaces, terminals, focused, shared } from "herdr";
-import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch } from "./actions.js";
+import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, failedChecks, agentButtons } from "./actions.js";
 
 const GITHUB = /^(?:(?:https?|git|ssh):\/\/(?:[^@/]+@)?([^/:]+)(?::[0-9]+)?\/|git@([^:/]+):)(.+?)(?:\.git)?\/?$/;
 
@@ -33,11 +35,14 @@ export default class Actions extends View {
     this.key = null;
     this.git = null;
     this.pr = null;
+    this.failed = [];
+    this.review = [];
     this.gitAt = 0;
     this.prAt = 0;
     this.sure = null;
     this.error = null;
     this.lastCwd = {}; // space id -> the cwd of the terminal last focused in it
+    this.lastTerm = {}; // space id -> that terminal's address
     this.repoOf = {}; // [machine, cwd] -> its repo's top folder, or "" outside a repo
     cx.timer.every(1000, (cx) => this.tick(cx));
   }
@@ -49,10 +54,12 @@ export default class Actions extends View {
     const shell = terminals().find((x) => x.name === "lumi-shell" && (machine ? x.address.startsWith(`${machine}/`) : !x.address.includes("/")));
     const program = shell?.agent ?? shell?.program?.name ?? null;
     const f = focused();
-    if (f?.space === space.id && f.terminal && f.terminal !== shell?.address && f.cwd) this.lastCwd[space.id] = f.cwd;
+    if (f?.space === space.id && f.terminal && f.terminal !== shell?.address && f.cwd) { this.lastCwd[space.id] = f.cwd; this.lastTerm[space.id] = f.terminal; }
+    const last = terminals().find((x) => x.address === this.lastTerm[space.id]);
+    const agent = last && (last.program?.agent || last.agent) && last.state !== "dead" ? last : null;
     const cwd = this.lastCwd[space.id] ?? null;
     const repo = cwd ? this.repoOf[JSON.stringify([machine, cwd])] : null;
-    return { space, machine, folder: repo || space.folder || null, cwd, shell, program, kind: shellKind(program) };
+    return { space, machine, folder: repo || space.folder || null, cwd, shell, program, kind: shellKind(program), agent };
   }
 
   tick(cx) {
@@ -142,7 +149,7 @@ export default class Actions extends View {
     const before = this.git;
     if (JSON.stringify(git) === JSON.stringify(before)) return;
     this.git = git;
-    if (before?.branch !== git.branch) { this.pr = null; this.prAt = 0; }
+    if (before?.branch !== git.branch) { this.pr = null; this.failed = []; this.review = []; this.prAt = 0; }
     cx.notify();
   }
 
@@ -153,18 +160,42 @@ export default class Actions extends View {
     cx.spawn(async (cx) => {
       try {
         const r = await exec("gh", ["pr", "list", "--repo", slug, "--head", branch, "--state", "all", "--limit", "1",
-          "--json", "number,state,mergeStateStatus,baseRefName,isDraft"]).catch(() => null);
+          "--json", "number,state,mergeStateStatus,baseRefName,isDraft,statusCheckRollup"]).catch(() => null);
         // A read for the branch before a switch (Clean up) mustn't land on the new one.
         if (key !== this.key || this.git?.branch !== branch || r?.code !== 0) return;
         let pr = null;
         try { pr = JSON.parse(r.stdout)[0] ?? null; } catch {}
-        if (JSON.stringify(pr) === JSON.stringify(this.pr)) return;
+        const failed = pr?.state === "OPEN" ? failedChecks(pr.statusCheckRollup) : [];
+        const review = pr?.state === "OPEN" ? await this.readReview(slug, pr.number) : [];
+        if (key !== this.key || this.git?.branch !== branch) return;
+        if (pr) delete pr.statusCheckRollup;
+        if (JSON.stringify([pr, failed, review]) === JSON.stringify([this.pr, this.failed, this.review])) return;
         this.pr = pr;
+        this.failed = failed;
+        this.review = review;
         cx.notify();
       } finally {
         this.prBusy = false;
       }
     });
+  }
+
+  // Review comments still to address: the first comment of each unresolved thread
+  // (not outdated) and the body of each review that asks for changes.
+  async readReview(slug, number) {
+    const [owner, name] = slug.split("/");
+    const query = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){"
+      + "reviewThreads(first:50){nodes{isResolved isOutdated path line comments(first:1){nodes{author{login} body}}}} "
+      + "reviews(last:20,states:CHANGES_REQUESTED){nodes{author{login} body}}}}}";
+    const r = await exec("gh", ["api", "graphql", "-f", `query=${query}`, "-F", `o=${owner}`, "-F", `r=${name}`, "-F", `n=${number}`]).catch(() => null);
+    if (r?.code !== 0) return [];
+    try {
+      const p = JSON.parse(r.stdout).data.repository.pullRequest;
+      const threads = p.reviewThreads.nodes.filter((x) => !x.isResolved && !x.isOutdated && x.comments.nodes[0])
+        .map((x) => ({ author: x.comments.nodes[0].author?.login ?? "someone", path: x.path, line: x.line, body: x.comments.nodes[0].body }));
+      const reviews = p.reviews.nodes.filter((x) => x.body?.trim()).map((x) => ({ author: x.author?.login ?? "someone", path: null, line: null, body: x.body }));
+      return [...reviews, ...threads];
+    } catch { return []; }
   }
 
   // What the bar offers for w, from git and PR state read for that same space only:
@@ -180,6 +211,7 @@ export default class Actions extends View {
       git: g ? gitButtons({ ...g, github: Boolean(g.slug), pr }, w.kind) : [],
       scripts: g ? scriptButtons(g, w.kind) : [],
       status: g ? prStatus(pr) : "",
+      agent: g && w.agent && fresh ? agentButtons(pr, this.failed, this.review) : [],
     };
   }
 
@@ -188,7 +220,7 @@ export default class Actions extends View {
     const w = this.where();
     if (!w?.shell || !w.kind || keyOf(w) !== drawn) return cx.notify();
     const o = this.offer(w);
-    const b = [...o.here, ...o.git, ...o.scripts].find((x) => x.id === id);
+    const b = [...o.here, ...o.git, ...o.agent, ...o.scripts].find((x) => x.id === id);
     if (!b) return cx.notify();
     if (b.confirm && this.sure !== b.id) {
       this.sure = b.id;
@@ -198,12 +230,14 @@ export default class Actions extends View {
     this.sure = null;
     // A double click would type the command twice; hc send can also sit waiting on a
     // half-typed line, so the button stays taken until it returns (and 1.5s at least).
-    if (this.sending) return;
+    // A prompt goes to the agent; hc send waits for a draft you're typing and refuses
+    // while the agent is asking you something.
+    const [to, text] = b.send ? [w.agent?.address, b.cmd] : [w.shell.address, withCd(b.cmd, w.folder, w.shell.cwd, w.kind)];
+    if (!to || this.sending) return cx.notify();
     this.sending = b.id;
-    const text = withCd(b.cmd, w.folder, w.shell.cwd, w.kind);
     cx.spawn(async (cx) => {
       const started = Date.now();
-      const r = await hc(["send", w.shell.address, text]).catch((e) => ({ code: 1, stderr: String(e) }));
+      const r = await hc(["send", to, text]).catch((e) => ({ code: 1, stderr: String(e) }));
       this.error = r.code === 0 ? null : (r.stderr || r.stdout || "hc send failed").trim().split("\n")[0];
       // Look again soon: the command may have pulled, pushed or merged.
       this.gitAt = Date.now() - 12000;
@@ -229,14 +263,14 @@ export default class Actions extends View {
       return h_flex().id(`act-${b.id}`).flex_none().h(22).px(8).items_center().rounded(6).border_1().cursor_pointer()
         .border_color(armed ? t.ansi1 : t.border).text_color(armed ? t.ansi1 : t.foreground)
         .hover((s) => s.bg(t.hover))
-        .tooltip(b.tip && b.cmd ? `${b.tip}: ${b.cmd}` : b.tip || b.cmd)
+        .tooltip(b.send && shared("lumiherd.private") ? b.tip : b.tip && b.cmd ? `${b.tip}: ${b.cmd}` : b.tip || b.cmd)
         .on_click((_e, cx) => this.press(b.id, drawn, cx))
         .when(busy, (el) => el.opacity(0.5))
         .child(armed ? "Sure?" : b.label);
     };
     const drawn = keyOf(w);
-    const { fresh, g, here, git, scripts, status } = this.offer(w);
-    const top = [...here, ...git];
+    const { fresh, g, here, git, scripts, status, agent } = this.offer(w);
+    const top = [...here, ...agent, ...git];
     return box(
       (top.length || status) && h_flex().id("actions-top").gap(6).items_center().overflow_x_scrollbar()
         .when(here.length > 0, (el) => el.child(button(here[0])))

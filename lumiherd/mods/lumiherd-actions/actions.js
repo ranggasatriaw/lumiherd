@@ -92,3 +92,44 @@ export function defaultBranch(originHead, remotes) {
   if (originHead) return originHead.replace(/^origin\//, "");
   return !remotes.includes("origin/main") && remotes.includes("origin/master") ? "master" : "main";
 }
+
+// A PR's failed checks, from gh's statusCheckRollup: GitHub Actions runs (with the
+// run id, so the agent can read the log) and commit statuses from other services.
+const FAILED = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED", "ERROR"]);
+export function failedChecks(rollup) {
+  return (rollup ?? []).filter((c) => FAILED.has(c.conclusion || c.state)).map((c) => {
+    const url = c.detailsUrl ?? c.targetUrl ?? null;
+    return {
+      name: c.context ?? (c.workflowName ? `${c.workflowName} / ${c.name}` : c.name),
+      run: /\/actions\/runs\/(\d+)/.exec(url ?? "")?.[1] ?? null,
+      url,
+    };
+  });
+}
+
+// What the agent is told: one line, which every agent's prompt box takes as it is.
+const oneLine = (s, max) => {
+  const flat = (s ?? "").replace(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+};
+
+export function checksPrompt(number, failed) {
+  const each = failed.map((c) => (c.run ? `${c.name} (read it with \`gh run view ${c.run} --log-failed\`)` : `${c.name} (${c.url})`));
+  return `PR #${number}'s checks failed: ${each.join("; ")}. Find why, fix it, run the checks locally where you can, and push.`;
+}
+
+// Review comments: unresolved threads (path and line) and reviews asking for changes.
+export function reviewPrompt(number, comments) {
+  const per = Math.max(120, Math.floor(600 / Math.max(1, comments.length)));
+  const each = comments.map((c) => `[${c.author}${c.path ? ` on ${c.path}${c.line ? `:${c.line}` : ""}` : ""}] ${oneLine(c.body, per)}`);
+  return `PR #${number} has review comments to address: ${each.join("; ")}. Address each one, reply where you disagree, and push.`;
+}
+
+// Buttons that send a prompt to the agent (send: true) instead of typing into the shell.
+export function agentButtons(pr, failed, comments) {
+  if (pr?.state !== "OPEN") return [];
+  return [
+    failed.length > 0 && { id: "fix-checks", label: "Fix checks", send: true, cmd: checksPrompt(pr.number, failed), tip: "Send the failed checks to the agent" },
+    comments.length > 0 && { id: "send-review", label: "Send review", send: true, cmd: reviewPrompt(pr.number, comments), tip: "Send the review comments to the agent" },
+  ].filter(Boolean);
+}

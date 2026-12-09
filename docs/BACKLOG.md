@@ -7,10 +7,6 @@ brainstorming before building it; remove it here once it ships.
 
 Sources: [T3 Code](https://github.com/pingdotgg/t3code), [Orca](https://github.com/stablyai/orca).
 
-- **Send PR failures back to the agent** (Orca's Git integration). Actions already
-  reads the PR: a "Fix checks" / "Send review" button that takes the failing
-  checks (`gh pr checks`) and review comments and sends them to the space's agent
-  with `hc send`.
 - **Diff panel with line notes** (both). A right-panel view of the diff in the
   agent's worktree; click a line, write a note, send the notes to the agent as one
   prompt.

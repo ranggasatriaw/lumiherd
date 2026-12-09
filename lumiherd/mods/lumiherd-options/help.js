@@ -297,9 +297,11 @@ export function helpTopics(view, t) {
           .child(h_flex().h(22).px(8).items_center().rounded(6).border_1().border_color(t.border).text_size(11.5).child("cd here"))
           .child(div().text_color(t.dim).child("#31 · behind main"))
           .child(h_flex().h(22).px(8).items_center().rounded(6).border_1().border_color(t.border).text_size(11.5).child("Update branch"))), [
-          note("Every button types its command into the small shell, in this space's folder"),
+          note("Every button types its command into the small shell, in this space's folder (Fix checks and Send review: to the agent)"),
           line(key("cd here"), "The shell is in another folder: go to this space's"),
           line(key("Clean up"), "After the merge: switch to main, pull, delete the branch (click twice)"),
+          line(key("Fix checks"), "The PR's checks failed: tell the agent you were last in which, and how to read why"),
+          line(key("Send review"), "Open review comments: send them to that agent to address"),
           line(key("check.sh"), "The project's scripts: *.sh (*.ps1 in PowerShell), npm scripts, make targets"),
           note("Hide it in Options › Panels & Lumi"),
         ]),
