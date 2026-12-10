@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shellKind, quote, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer, worksIn } from "../lumiherd/mods/lumiherd-actions/actions.js";
+import { shellKind, quote, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer, worksIn, worktreeBranches } from "../lumiherd/mods/lumiherd-actions/actions.js";
 
 test("shellKind", () => {
   assert.equal(shellKind("zsh"), "posix");
@@ -247,4 +247,25 @@ test("shellCwd: where the shell is now, when Herdr can tell", () => {
   assert.equal(shellCwd({ cwd: "/home/u", foreground: null }, "posix"), null);
   assert.equal(shellCwd({ cwd: "C:\\Users\\x", foreground: { cwd: "C:\\Users\\x" } }, "powershell"), null);
   assert.equal(shellCwd(null, "posix"), null);
+});
+
+test("worktreeBranches: the branches in a repo's other worktrees", () => {
+  const out = "worktree /r\nHEAD 53654d4\nbranch refs/heads/main\n\nworktree /r-rl2\nHEAD 08b0130\nbranch refs/heads/docs/ops-rl2\n\nworktree /r/.claude/worktrees/x\nHEAD ec6ff73\ndetached\n";
+  assert.deepEqual(worktreeBranches(out, "main"), ["docs/ops-rl2"]);
+  assert.deepEqual(worktreeBranches(out.replace(/\n/g, "\r\n"), "docs/ops-rl2"), ["main"]);
+  assert.deepEqual(worktreeBranches(null, "main"), []);
+});
+
+test("gitButtons: Update for a PR behind its base in another worktree, while this folder is on another branch", () => {
+  const others = [
+    { number: 489, headRefName: "docs/ops-rl2", baseRefName: "main", mergeStateStatus: "BEHIND" },
+    { number: 490, headRefName: "ops/log", baseRefName: "main", mergeStateStatus: "CLEAN", behind: 0 },
+    { number: 491, headRefName: "feat/x", baseRefName: "main", mergeStateStatus: "BLOCKED", behind: 2 },
+  ];
+  const b = gitButtons({ branch: "main", base: "main", upstream: "origin/main", ahead: 0, behind: 0, github: true, pr: null, others }, "posix");
+  assert.deepEqual(b, [
+    { id: "update:489", label: "Update #489", cmd: "gh pr update-branch 489", tip: "docs/ops-rl2, in another worktree, is behind main" },
+    { id: "update:491", label: "Update #491", cmd: "gh pr update-branch 491", tip: "feat/x, in another worktree, is behind main" },
+  ]);
+  assert.deepEqual(gitButtons({ branch: "main", base: "main", github: false, pr: null, others }, "posix"), []);
 });
