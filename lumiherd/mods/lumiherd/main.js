@@ -436,6 +436,7 @@ export default class Spaces extends View {
     try { this.agentsBy = localStorage.getItem("agents.by") === "space" ? "space" : "state"; } catch { this.agentsBy = "state"; }
     // A close of picked sub-rows already done before a reload isn't done again.
     this.closedAt = shared("lumiherd.closeSubs")?.at ?? null;
+    this.recapAt = shared("lumiherd.recap")?.at ?? null;
     cx.timer.every(60000, (cx) => cx.notify()); // the "3m"s move on
     this.loadInfo(cx);
     this.prs = {}; // "owner/repo" -> { open, review }: open pull requests, those asking you
@@ -979,7 +980,9 @@ export default class Spaces extends View {
   // "med", a purple * after it while ultracode is on), time since it last
   // worked; then a red "exp."
   // once the prompt cache has run out. Clicking it starts over (freshStart);
-  // hovering says so ("clear + recap").
+  // hovering says so ("clear + recap"). At any other time, the agent's
+  // right-click menu has Clear + recap (lumiherd-menu asks through shared
+  // "lumiherd.recap").
   // What shows is up to lumiherd-options (o): each item, joined by dots.
   // How many agents, subagents and processes an agent has started (BOT / SUB / CPU), a
   // click shows or hides them (subRows); hovered, in words.
@@ -1121,7 +1124,7 @@ export default class Spaces extends View {
   cacheLeft(i, t, terminal) {
     const m = Math.max(1, Math.floor((i.cacheUntil - Date.now() / 1000) / 60));
     return div().id(`cache-${terminal}`).text_color(m <= 5 ? t.ansi3 : t.dim)
-      .tooltip("Prompt cache left: a message before then reads the chat cheaply; after it, the whole chat again")
+      .tooltip("Prompt cache left: a message before then reads the chat cheaply; after it, the whole chat again. To start fresh from a recap now: right-click the agent")
       .child(`cache ${m}m`);
   }
 
@@ -1141,7 +1144,7 @@ export default class Spaces extends View {
           return cx.notify();
         }
         this.armedExp = null;
-        this.freshStart(terminal, i.transcript, name, cx);
+        this.freshStart(terminal, i.transcript, name, true, cx);
       })
       .child(armed ? "sure? click again" : this.hoverExp === terminal ? "clear + recap" : "exp.");
   }
@@ -1186,12 +1189,13 @@ export default class Spaces extends View {
   }
 
   // With the cache gone the next message pays for the whole conversation again,
-  // so start a new one (/clear) and have it read the old transcript for context.
+  // and a long one costs more each turn even while it's warm: start a new one
+  // (/clear) and have it read the old transcript for context.
   // The old one is renamed "[Cleared] <name>" first, so Claude's own /resume
   // picker tells them apart. The new one is named from the first line of
   // Claude's recap ("Name: ..."): its automatic title would only be about
   // reading a transcript, and carrying that forward named every one the same.
-  freshStart(terminal, transcript, name, cx) {
+  freshStart(terminal, transcript, name, cold, cx) {
     // An automatic title taken from an earlier recap prompt says nothing.
     if (name && /transcript recap/i.test(name)) name = null;
     cx.spawn(async (cx) => {
@@ -1212,7 +1216,7 @@ export default class Spaces extends View {
         fresh = null;
       }
       await cx.sleep(500);
-      await hc(["send", terminal, `We just cleared the conversation because its prompt cache expired. For context, read the previous conversation's transcript at ${transcript} (JSONL; mostly its last part: what I asked, what was done, what's still open). Start your reply with one line "Name: <3 to 5 words naming what we're working on>" (it becomes this session's name), then tell me in a few lines where we left off, and wait for my next message.`]).catch(() => null);
+      await hc(["send", terminal, `We just cleared the conversation ${cold ? "because its prompt cache expired" : "to go on with a smaller context"}. For context, read the previous conversation's transcript at ${transcript} (JSONL; mostly its last part: what I asked, what was done, what's still open). Start your reply with one line "Name: <3 to 5 words naming what we're working on>" (it becomes this session's name), then tell me in a few lines where we left off, and wait for my next message.`]).catch(() => null);
       if (!fresh) return;
       // Watch for the reply (up to 5 minutes) and rename as soon as it lands,
       // before there's much chance of a half-typed message for /rename to join.
@@ -1356,7 +1360,7 @@ export default class Spaces extends View {
         })
         .on_mouse_down("right", (_e, cx) => {
           cx.stop_propagation();
-          this.rightClick(`p:${p.pane}`, () => openOverlay({ mod: "lumiherd-menu", kind: "popup", width: 220, height: 300, props: { tab: "pane", target: { pane: p.pane, terminal: p.terminal } } }));
+          this.rightClick(`p:${p.pane}`, () => openOverlay({ mod: "lumiherd-menu", kind: "popup", width: 220, height: 340, props: { tab: "pane", target: { pane: p.pane, terminal: p.terminal } } }));
         })
         // The agent's status left of its icon, so what follows can sit flush right;
         // on hover an x there closes the terminal. An agent's own icon; a plain
@@ -3115,6 +3119,13 @@ export default class Spaces extends View {
     // Picked sub-rows closed from the selection menu (lumiherd-menu): once each.
     const closing = shared("lumiherd.closeSubs");
     if (closing?.at && closing.at !== this.closedAt) { this.closedAt = closing.at; this.closeSubs(closing.list ?? []); this.sel.clear(); }
+    // Clear + recap picked in an agent's menu (lumiherd-menu): once each.
+    const recap = shared("lumiherd.recap");
+    if (recap?.at && recap.at !== this.recapAt) {
+      this.recapAt = recap.at;
+      const a = ag.find((x) => x.address === recap.terminal), i = this.info[recap.terminal];
+      if (a && isClaude(a)) this.freshStart(recap.terminal, i?.transcript, agentTask(a, ps.find((p) => p.terminal === recap.terminal)?.cwd), Boolean(i?.cold), cx);
+    }
     this.vis = [];
     this.subPicks = new Map(); // a sub-row's pick -> how it closes (subRows)
     this.loose = [...this.frame.groups.keys()].filter((k) => k.startsWith("d:")).map((k) => k.slice(2))

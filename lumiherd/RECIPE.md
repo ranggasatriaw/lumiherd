@@ -115,8 +115,10 @@ Left to right. All colours are theme names (`canvas`, `chrome`, `background`,
   - Clicking an agent's chip shows or hides what it started. Clicking a
     subagent opens it, Alt-click opens it in the side panel under an
     `lumiherd-panel` header, and × stops it.
-- **Expired cache:** when an agent's prompt cache has run out, its details end
-  in a red "exp.", and a "clear + recap" chip restarts it from a short summary.
+- **Prompt cache:** an agent's details end in the cache's time left ("cache
+  42m"), then a red "exp." once it has run out: clicked twice ("clear +
+  recap"), it restarts the chat from a short summary. An agent's right-click
+  menu has Clear + recap for any other time.
 - **Keys:**
   - Ctrl+Tab opens `lumiherd-switcher`: agents, most recent first. Holding Ctrl,
     Tab and Shift+Tab move, and letting go of Ctrl opens the picked agent.

@@ -390,6 +390,7 @@ export function helpTopics(view, t) {
           agent("Fix the login bug", { status: spinner(), two: true, info: facts("Opus 5.5", pct(3)) })), [
           line(div().text_color(t.ansi1).child("exp."), "The next message would re-read the whole chat"),
           line(key("Click twice"), "Start fresh from a short recap. Much cheaper"),
+          line(key("Right-click"), "On an agent: Clear + recap does the same at any time, cache warm or not"),
         ]),
       topic("Other models",
         side(
