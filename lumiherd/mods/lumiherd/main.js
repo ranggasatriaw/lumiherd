@@ -9,6 +9,10 @@
 // in (any other folder gets a row of its own; ~ itself is the home space), so
 // there's no separate Agents section. Rows show the GitHub link, uncommitted
 // files, unpushed/unpulled commits and open PRs, each one clickable.
+// After a power cut or a crash, Herdr brings the terminals back as shells: a band
+// on top counts the Claude Code agents that were cut off, and "Resume all" types
+// `claude --resume <id>` into each one's shell (resume.js tells them from the
+// ones you closed; remembered in localStorage "agents.resumable").
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, HoverCard } from "gpui-base";
@@ -17,6 +21,7 @@ import { plan, plural } from "./close-plan.js";
 import { codexTitle, agentTask, isCodex, sentenceCase } from "./agent-name.js";
 import { readPlans, sessionOf } from "./plan-store.js";
 import { shExec, shAt } from "./sh.js";
+import { chatOf, sweep, isShell } from "./resume.js";
 
 // Python 3 runs as "python3", else "python" (as on Windows): found once per computer
 // (m: a machine's name, or none for this one).
@@ -905,6 +910,7 @@ export default class Spaces extends View {
             if (e) effort[port] = e;
           }
         }
+        await this.findCutOff(info);
         const next = JSON.stringify([info, pi, models, effort, up, plans]);
         if (next !== JSON.stringify([this.info, this.piInfo, this.models, this.serverEffort, this.serversUp, this.plans])) {
           this.info = info; this.piInfo = pi; this.models = models; this.serverEffort = effort; this.serversUp = up; this.plans = plans;
@@ -1186,6 +1192,77 @@ export default class Spaces extends View {
       .children(dotted(parts))
       .when(Boolean(o.cache && i.cold && stats), (el) => el.child(this.expChip(i, t, terminal, name).ml(4)))
       .when(Boolean(extra), (el) => el.child(extra.ml(5)));
+  }
+
+  // A terminal's first process and whether a shell is in front, or null.
+  async terminalNow(address) {
+    const r = await hc(["get", address, "--json"]).catch(() => null);
+    try { const d = JSON.parse(r?.stdout || "null"); return d?.pid == null ? null : { pid: d.pid, shell: isShell(d.foreground?.name) }; } catch { return null; }
+  }
+
+  // Which Claude Code agents were cut off (resume.js), kept across restarts.
+  async findCutOff(info) {
+    if (!this.cutSaved) { try { this.cutSaved = JSON.parse(localStorage.getItem("agents.resumable") ?? "{}"); } catch { this.cutSaved = {}; } }
+    // Every agent holds its terminal; only Claude Code's conversations are remembered.
+    const present = agents().map((a) => ({ address: a.address, session: isClaude(a) ? chatOf(info[a.address]?.transcript) : null, name: agentTask(a, null) }));
+    const live = new Set(terminals().filter((k) => k.state === "live").map((k) => k.address));
+    let r = sweep(this.cutSaved, present, live, {}, Date.now());
+    if (r.need.length) {
+      const pids = {};
+      for (const address of r.need) { const now = await this.terminalNow(address); if (now) pids[address] = now.pid; }
+      r = sweep(this.cutSaved, present, live, pids, Date.now());
+    }
+    this.cutSaved = r.saved;
+    this.saveCutOff();
+    if (JSON.stringify(r.lost) !== JSON.stringify(this.cutOff ?? [])) this.cutOff = r.lost;
+  }
+
+  saveCutOff() {
+    const text = JSON.stringify(this.cutSaved);
+    if (text !== this.cutText) { this.cutText = text; localStorage.setItem("agents.resumable", text); }
+  }
+
+  // Resume each cut-off agent where a shell waits; one with something else in
+  // front stays listed.
+  resumeCutOff(cx) {
+    const list = this.cutOff ?? [];
+    this.resuming = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      for (const x of list) {
+        const now = await this.terminalNow(x.address);
+        if (!now?.shell) continue;
+        await hc(["send", x.address, `claude --resume ${x.session}`]).catch(() => null);
+        const was = this.cutSaved[x.address];
+        if (was) this.cutSaved[x.address] = { session: was.session, name: was.name, pid: now.pid, at: Date.now() };
+      }
+      this.cutOff = (this.cutOff ?? []).filter((x) => this.cutSaved[x.address]?.lost);
+      this.saveCutOff();
+      this.resuming = false;
+      cx.notify();
+    });
+  }
+
+  forgetCutOff(cx) {
+    for (const x of this.cutOff ?? []) delete this.cutSaved[x.address];
+    this.cutOff = [];
+    this.saveCutOff();
+    cx.notify();
+  }
+
+  // "3 agents were cut off · Resume all · ×", above the list.
+  cutOffBand(t) {
+    const list = this.cutOff ?? [], c = t.ansi3;
+    const names = list.map((x) => hide(x.name, "Agen") || x.address).join("\n");
+    const button = (id, label, tip, click) => h_flex().id(id).h(20).px(7).flex_none().items_center().rounded(5).cursor_pointer().text_size(11.5)
+      .bg(t.background).border_1().border_color(t.border).text_color(t.foreground).hover((s) => s.bg(t.hover)).tooltip(tip)
+      .on_click((_e, cx) => click(cx)).child(label);
+    return h_flex().id("cut-off").mx(8).mb(4).h(30).px(8).gap(6).flex_none().items_center().rounded(7).bg(/^#[0-9a-f]{6}$/i.test(c) ? c + "26" : t.raised).text_size(12)
+      .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).tooltip(`Ended by a power cut or a crash, their terminals back as shells:\n${names}`)
+        .child(this.resuming ? "Resuming…" : `${list.length === 1 ? "1 agent was" : `${list.length} agents were`} cut off`))
+      .when(!this.resuming, (el) => el
+        .child(button("cut-off-resume", list.length === 1 ? "Resume" : "Resume all", "Type claude --resume into each one's shell", (cx) => this.resumeCutOff(cx)))
+        .child(button("cut-off-forget", "×", "Leave them closed", (cx) => this.forgetCutOff(cx))));
   }
 
   // With the cache gone the next message pays for the whole conversation again,
@@ -3150,6 +3227,7 @@ export default class Spaces extends View {
           .on_click(() => { setShared("sidebar.collapsed", false); run("layout.resize", { id: "sidebar", px: shared("sidebar.width") ?? 268 }); })
           .child(svg("mods/workspace-chrome/sidebar.svg").size(15)))))
       .when(!collapsed, (el) => el.child(this.filterBar(t)))
+      .when(!collapsed && (this.cutOff?.length > 0 || this.resuming), (el) => el.child(this.cutOffBand(t)))
       .when(Boolean(none), (el) => el.child(div().px(16).py(6).text_size(12).text_color(t.dim).child(FILTERS.find((f) => f.id === this.filter)?.empty ?? "")))
       .child(v_flex().id("spaces-scroll").flex_1().min_h(0).px(8).pb(14).overflow_y_scrollbar().mode("always")
         .on_mouse_up("left", (_e, cx) => { this.pressed = null; cx.notify(); })
