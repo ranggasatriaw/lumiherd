@@ -1160,7 +1160,7 @@ export default class Spaces extends View {
     left = Math.max(0, Math.min(100, Math.round(left)));
     const per = 100 / cells;
     const c = left <= 20 ? t.ansi1 : left <= 50 ? t.ansi3 : t.ansi5;
-    return h_flex().id(`mp-${terminal}`).flex_none().gap(3).items_center().tooltip(`MP ${left}/100: context left (${100 - left}% used)`)
+    return h_flex().id(`mp-${terminal}`).flex_none().gap(3).items_center().tooltip(`MP ${left}/100: context left before it compacts (${100 - left}% used)`)
       .child(div().text_size(9.5).font_semibold().text_color(c).child("MP"))
       .child(h_flex().gap(1).items_center().when(left <= 20, (el) => el.loop("opacity", { from: 0.35, to: 1, period: 900 }))
         .children(Array.from({ length: cells }, (_, k) => div().w(4).h(6).rounded(1).bg(k < Math.ceil(left / per) ? c : t.raised))))

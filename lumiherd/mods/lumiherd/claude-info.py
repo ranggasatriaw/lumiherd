@@ -6,11 +6,14 @@
 #   the process's HC_TERMINAL_ID    which Herdr terminal it runs in
 #   ~/.claude/projects/<folder>/<session>.jsonl   its conversation: model, effort
 #                                   (the last API request), context (the last reply's
-#                                   input tokens), when the prompt cache runs out,
+#                                   input tokens, as a share of the window Claude
+#                                   Code compacts at), when the prompt cache runs out,
 #                                   when it last replied, ultracode, the folder
 #                                   it works in now (a worktree it entered: its
 #                                   process stays where it started), and your last
 #                                   prompt to it and when
+#   ~/.claude/settings.json         autoCompactWindow, when set: that window (400k
+#                                   otherwise)
 # Writes ~/.cache/lumiherd/agents/<terminal>.json for each (only when it changed) and
 # prints them all as one JSON object keyed by terminal. Python 3, standard library.
 import glob, json, os, re, subprocess, sys, time
@@ -139,13 +142,30 @@ def model_name(mid):
     return f"{m.group(1).capitalize()} {m.group(2)}{'.' + m.group(3) if m.group(3) else ''}"
 
 
+COMPACT = 400_000  # Claude Code's auto-compact window unless a setting says otherwise
+
+
+def compact_window():
+    # autoCompactWindow in settings.json, when it's a size (not "auto").
+    try:
+        w = json.load(open(os.path.join(HOME, ".claude", "settings.json"), encoding="utf-8-sig")).get("autoCompactWindow")
+    except Exception:
+        w = None
+    return w if type(w) is int and w >= 100_000 else COMPACT
+
+
 def window(mid, used):
-    # The context window: 1M for [1m] models and the 5 family on; 200k before.
-    if mid and "[1m]" in mid:
-        return 1_000_000
+    # What the context is measured against: where Claude Code compacts the
+    # conversation on its own, when that comes before the model's window (1M for
+    # [1m] models and the 5 family on; 200k before). A conversation past that point
+    # runs with a wider one this can't read (/autocompact saves it per model, an
+    # environment variable can set it): then the model's window.
     m = re.search(r"claude-[a-z]+-(\d+)", mid or "")
-    w = 1_000_000 if m and int(m.group(1)) >= 5 else 200_000
-    return 1_000_000 if used > w else w
+    full = 1_000_000 if (mid and "[1m]" in mid) or (m and int(m.group(1)) >= 5) else 200_000
+    if used > full:
+        full = 1_000_000
+    w = min(full, compact_window())
+    return full if used > w else w
 
 
 def said(j):
@@ -291,4 +311,5 @@ def main():
     json.dump(found, sys.stdout, separators=(",", ":"))
 
 
-main()
+if __name__ == "__main__":
+    main()
