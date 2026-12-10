@@ -10,10 +10,16 @@
 // there, for other tools (Lumi Assist) to read. An estimate, not a bill; chats on
 // claude.ai or in Claude Desktop's chat aren't in it, only Claude Code's sessions.
 // Read when the panel opens and every 5 minutes while it shows.
+// On top, a card per weekly limit (the sidebar's usage rows share them as
+// "lumiherd.usage"): how much is used, where an even pace would be by now (the
+// mark on the ruler), and where the week is heading (forecast.js). Claude's ruler
+// is split by project, from the same sessions: an estimate, as the limit is
+// counted by Anthropic and the split by this report.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, exec, appHome, layout, window, machines, readTextFile } from "herdr";
+import { theme, exec, appHome, layout, window, machines, readTextFile, shared } from "herdr";
+import { forecast, shares, dayOf } from "./forecast.js";
 
 const EVERY = 5 * 60000;
 const PERIODS = [{ tab: "1d", days: 1, label: "today" }, { tab: "1w", days: 7, label: "the last 7 days" },
@@ -23,6 +29,15 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const dayName = (day) => { const [, m, d] = day.split("-"); return `${MONTHS[m - 1]} ${Number(d)}`; };
 const money = (n) => `$${(n ?? 0).toFixed(n >= 100 ? 0 : 2)}`;
 const count = (n) => n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : String(Math.round(n));
+
+const WEEK = 7 * 86_400_000;
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+// "2d 3h", "5h 12m", "40m".
+const span = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m % 60}m` : `${m % 60}m`; };
+const when = (ms) => { const d = new Date(ms); return `${DAYS[d.getDay()]} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+// The weekly limits the sidebar's usage rows share: [{ key, name, used, resetsAt (ms) }].
+const weekly = () => (shared("lumiherd.usage") ?? []).flatMap((s) => (s.limits ?? []).filter((l) => /^7d/.test(l.label) && l.at)
+  .map((l) => ({ key: s.key, name: s.name, used: l.used, resetsAt: l.at * 1000 })));
 
 const find = (n, id) => (!n ? null : n.id === id ? n : (n.children ?? []).map((c) => find(c, id)).find(Boolean) ?? null);
 
@@ -137,6 +152,38 @@ export default class Usages extends View {
         .tooltip(`${dayName(d.day)}: ${show(each[i])}`)
         .child(div().w_full().rounded(2).bg(val(each[i]) ? t.accent : t.raised).h(Math.max(2, (val(each[i]) / most) * (GRAPH - 2))))));
     };
+    // A weekly limit: used, the even pace's mark, where it's heading; Claude's by project.
+    const limitCard = (l, i) => {
+      const now = Date.now(), f = forecast(l, now);
+      if (!f) return null;
+      const tone = f.verdict === "ok" ? t.ansi2 : f.verdict === "tight" ? t.ansi3 : t.ansi1;
+      const says = f.verdict === "out" ? "Used up until the reset"
+        : f.verdict === "over" ? `At this pace it runs out ${when(f.runsOut)}, before the reset`
+        : `Heading for ${Math.round(f.heading)}% by the reset${f.verdict === "tight" ? ": close" : ""}`;
+      const parts = l.key === "claude" ? shares(got?.days ?? [], dayOf(l.resetsAt - WEEK), 5) : [];
+      const colors = [t.accent, t.ansi2, t.ansi3, t.ansi5, t.ansi6];
+      const color = (p, k) => (p.name == null ? t.muted : colors[k % colors.length]);
+      const name = (p, k) => (p.name == null ? "other" : shared("lumiherd.private") ? `Project ${k + 1}` : p.name);
+      const used = Math.min(100, l.used), ahead = Math.max(0, Math.min(100, f.heading) - used);
+      return h_flex().id(`limit-${i}`).flex_none().items_stretch().rounded(8).overflow_hidden().bg(t.background).border_1().border_color(t.border)
+        .child(div().flex_none().w(3).bg(tone)).child(v_flex().flex_1().min_w(0).gap(6).p(10)
+        .child(div().text_size(11).text_color(t.dim).child(`${l.name}'s weekly limit`))
+        .child(h_flex().items_end().gap(6)
+          .child(div().text_size(22).font_semibold().child(`${Math.round(l.used)}%`))
+          .child(div().pb(3).text_size(11).text_color(t.dim).child(`used · resets in ${span(l.resetsAt - now)}`)))
+        .child(div().text_size(12).text_color(f.verdict === "ok" ? t.muted : tone).child(says))
+        .child(div().id(`ruler-${i}`).relative().h(10).rounded(3).bg(t.raised).overflow_hidden()
+          .tooltip(`An even pace would be at ${Math.round(f.even)}% by now (the mark)`)
+          .child(h_flex().absolute().top(0).left(0).h_full().w(`${used}%`)
+            .children(parts.length ? parts.map((p, k) => div().h_full().bg(color(p, k)).w(`${p.share * 100}%`)) : [div().size_full().bg(tone)]))
+          .when(ahead > 0, (el) => el.child(div().absolute().top(0).h_full().left(`${used}%`).w(`${ahead}%`).bg(tone).opacity(0.3)))
+          .child(div().absolute().top(0).h_full().w(2).left(`${Math.min(99, f.even)}%`).bg(t.foreground)))
+        .when(parts.length > 0, (el) => el
+          .child(h_flex().flex_wrap().gap_x(10).gap_y(2).text_size(11).children(parts.map((p, k) => h_flex().flex_none().gap(4).items_center()
+            .child(div().size(7).rounded(2).bg(color(p, k)))
+            .child(div().text_color(t.muted).child(`${name(p, k)} ${p.share * used < 0.5 ? "<1" : Math.round(p.share * used)}%`)))))
+          .child(div().text_size(10.5).text_color(t.dim).child(`By project: an estimate from ${this.where ?? "this computer"}'s sessions since ${dayName(dayOf(l.resetsAt - WEEK))}`))));
+    };
     return v_flex().id("lumiherd-usages").size_full().min_h(0).rounded(10).overflow_hidden()
       .bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
@@ -150,6 +197,7 @@ export default class Usages extends View {
               .children(ready.map((m) => chip(`where-${m}`, m, this.where === m, (cx) => this.pick(m, cx))))))
           .child(chip("unit-cost", "$", !tok, (cx) => { this.unit = "cost"; cx.notify(); }))
           .child(chip("unit-tokens", "Tokens", tok, (cx) => { this.unit = "tokens"; cx.notify(); })))
+        .children(weekly().map(limitCard).filter(Boolean))
         .when(!got, (el) => el.child(div().text_size(12).text_color(t.dim).child("Reading Claude Code's sessions…")))
         .when(Boolean(got?.error), (el) => el.child(div().text_size(12).text_color(t.dim).child("Couldn't read them: this needs Python on that computer")))
         .when(Boolean(got?.days), (el) => el
