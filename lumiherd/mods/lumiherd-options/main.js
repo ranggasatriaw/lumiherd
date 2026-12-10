@@ -39,7 +39,7 @@ const AGENT_ITEMS = [
   ["effort", "Effort"],
   ["context", "Context used"],
   ["since", "Time since last reply"],
-  ["cache", "Expired cache", "Click it to start fresh from a short recap"],
+  ["cache", "Prompt cache", "Its time left, then exp.; click twice to start fresh from a short recap"],
   ["agentPr", "Pull request", "#12 when its branch has an open PR; opens the PRs panel"],
   ["agentTask", "Task now", "A third line: the step it's on and how far (plan-progress); opens Tasks"],
   ["agentHover", "Hover card", "Rest the pointer on an agent: what it last said, your last prompt to it, its task, its pull request"],

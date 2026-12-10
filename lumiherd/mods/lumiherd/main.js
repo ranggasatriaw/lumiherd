@@ -977,9 +977,9 @@ export default class Spaces extends View {
   // "Opus 5.5 · high · 24% · 3m" after the agent's name: model, effort, context
   // used (its percent green, yellow from 50%, red from 80%; "medium" shows as
   // "med", a purple * after it while ultracode is on), time since it last
-  // worked; then a red "exp."
-  // once the prompt cache has run out. Clicking it starts over (freshStart);
-  // hovering says so ("clear + recap").
+  // worked; then the prompt cache's time left ("cache 42m"), a red "exp."
+  // once it has run out. Clicking it twice starts over (freshStart), whether
+  // it ran out or not; hovering says so ("clear + recap").
   // What shows is up to lumiherd-options (o): each item, joined by dots.
   // How many agents, subagents and processes an agent has started (BOT / SUB / CPU), a
   // click shows or hides them (subRows); hovered, in words.
@@ -1106,31 +1106,25 @@ export default class Spaces extends View {
     return this.infoLine(info, t, a.address, agentTask(a, p.cwd), opt, chip, stats);
   }
 
-  // Expanded rows in the game look: MP and the expired-cache chip on a line of their
+  // Expanded rows in the game look: MP and the cache chip on a line of their
   // own under the details, so neither crowds the folder and model.
   statLine(i, t, terminal, name, o) {
     const pct = Math.round(i.context ?? 0);
     return h_flex().min_w(0).h(15).gap(8).items_center().text_size(11).line_height("15px").text_color(t.dim)
       .when(Boolean(o.context), (el) => el.child(this.mp(100 - pct, t, terminal, 10)))
-      .when(Boolean(o.cache && i.cold), (el) => el.child(this.expChip(i, t, terminal, name)))
-      // While the prompt cache is warm: how long it has left (the minute timer moves it).
-      .when(Boolean(o.cache && !i.cold && i.cacheUntil), (el) => el.child(this.cacheLeft(i, t, terminal)));
+      .when(Boolean(o.cache && (i.cold || i.cacheUntil)), (el) => el.child(this.cacheChip(i, t, terminal, name)));
   }
 
-  // "cache 42m": the prompt cache's time left, amber in its last 5 minutes.
-  cacheLeft(i, t, terminal) {
-    const m = Math.max(1, Math.floor((i.cacheUntil - Date.now() / 1000) / 60));
-    return div().id(`cache-${terminal}`).text_color(m <= 5 ? t.ansi3 : t.dim)
-      .tooltip("Prompt cache left: a message before then reads the chat cheaply; after it, the whole chat again")
-      .child(`cache ${m}m`);
-  }
-
-  // "exp.": the prompt cache ran out; two clicks within 4s start fresh from a recap
-  // (it ends the session, so one stray click mustn't).
-  expChip(i, t, terminal, name) {
+  // The prompt cache: "cache 42m", its time left (amber in its last 5 minutes),
+  // or a red "exp." once it ran out. Two clicks within 4s start fresh from a recap,
+  // at any time (it ends the session, so one stray click mustn't).
+  cacheChip(i, t, terminal, name) {
     const armed = this.armedExp?.terminal === terminal && Date.now() < this.armedExp.until;
-    return div().id(`exp-${terminal}`).px(2).rounded(4).cursor_pointer().text_color(t.ansi1)
+    const m = Math.max(1, Math.floor(((i.cacheUntil ?? 0) - Date.now() / 1000) / 60));
+    return div().id(`cache-${terminal}`).px(2).rounded(4).cursor_pointer().text_color(i.cold || armed ? t.ansi1 : m <= 5 ? t.ansi3 : t.dim)
       .hover((s) => s.bg(t.hover)).when(armed, (el) => el.bg(t.ansi1 + "26"))
+      .tooltip(i.cold ? "The prompt cache ran out: the next message reads the whole chat again. Click twice to start fresh from a short recap"
+        : "Prompt cache left: a message before then reads the chat cheaply; after it, the whole chat again. Click twice to start fresh from a short recap now")
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_hover((on, cx) => { if (on) this.hoverExp = terminal; else if (this.hoverExp === terminal) this.hoverExp = null; cx.notify(); })
       .on_click((_e, cx) => {
@@ -1141,9 +1135,9 @@ export default class Spaces extends View {
           return cx.notify();
         }
         this.armedExp = null;
-        this.freshStart(terminal, i.transcript, name, cx);
+        this.freshStart(terminal, i.transcript, name, Boolean(i.cold), cx);
       })
-      .child(armed ? "sure? click again" : this.hoverExp === terminal ? "clear + recap" : "exp.");
+      .child(armed ? "sure? click again" : this.hoverExp === terminal ? "clear + recap" : i.cold ? "exp." : `cache ${m}m`);
   }
 
   // MP: an agent's context left, as five cells and the points (game look).
@@ -1181,17 +1175,18 @@ export default class Spaces extends View {
     ].filter(Boolean);
     return h_flex().flex_none().items_center().text_size(11).text_color(t.dim)
       .children(dotted(parts))
-      .when(Boolean(o.cache && i.cold && stats), (el) => el.child(this.expChip(i, t, terminal, name).ml(4)))
+      .when(Boolean(o.cache && (i.cold || i.cacheUntil) && stats), (el) => el.child(this.cacheChip(i, t, terminal, name).ml(4)))
       .when(Boolean(extra), (el) => el.child(extra.ml(5)));
   }
 
   // With the cache gone the next message pays for the whole conversation again,
-  // so start a new one (/clear) and have it read the old transcript for context.
+  // and a long one costs more each turn even while it's warm: start a new one
+  // (/clear) and have it read the old transcript for context.
   // The old one is renamed "[Cleared] <name>" first, so Claude's own /resume
   // picker tells them apart. The new one is named from the first line of
   // Claude's recap ("Name: ..."): its automatic title would only be about
   // reading a transcript, and carrying that forward named every one the same.
-  freshStart(terminal, transcript, name, cx) {
+  freshStart(terminal, transcript, name, cold, cx) {
     // An automatic title taken from an earlier recap prompt says nothing.
     if (name && /transcript recap/i.test(name)) name = null;
     cx.spawn(async (cx) => {
@@ -1212,7 +1207,7 @@ export default class Spaces extends View {
         fresh = null;
       }
       await cx.sleep(500);
-      await hc(["send", terminal, `We just cleared the conversation because its prompt cache expired. For context, read the previous conversation's transcript at ${transcript} (JSONL; mostly its last part: what I asked, what was done, what's still open). Start your reply with one line "Name: <3 to 5 words naming what we're working on>" (it becomes this session's name), then tell me in a few lines where we left off, and wait for my next message.`]).catch(() => null);
+      await hc(["send", terminal, `We just cleared the conversation ${cold ? "because its prompt cache expired" : "to go on with a smaller context"}. For context, read the previous conversation's transcript at ${transcript} (JSONL; mostly its last part: what I asked, what was done, what's still open). Start your reply with one line "Name: <3 to 5 words naming what we're working on>" (it becomes this session's name), then tell me in a few lines where we left off, and wait for my next message.`]).catch(() => null);
       if (!fresh) return;
       // Watch for the reply (up to 5 minutes) and rename as soon as it lands,
       // before there's much chance of a half-typed message for /rename to join.
