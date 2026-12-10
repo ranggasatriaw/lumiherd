@@ -15,12 +15,12 @@
 # time worked is done - at); tokens: what the agent wrote (output tokens, each
 # message once: its blocks repeat its usage; the largest count is the final one).
 # links: the links it gave, in its own words (any) and in what its tools said
-# (only a page on this machine with its port, a pull request or issue, or something on claude.ai:
+# (only a pull request or issue, or something on claude.ai:
 # a tool's output is full of links nobody meant, to docs and registries).
 import json, os, re, sys
 
 URL = re.compile(r"https?://[^\s<>\"'`\\)\]}|]+")
-MEANT = re.compile(r"^https?://(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d+(/|$)|^https://claude\.ai/|^https://github\.com/[^/]+/[^/]+/(pull|issues)/\d+")
+MEANT = re.compile(r"^https://claude\.ai/|^https://github\.com/[^/]+/[^/]+/(pull|issues)/\d+")
 
 
 def links_in(text, meant_only):

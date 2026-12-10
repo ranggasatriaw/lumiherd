@@ -10,10 +10,9 @@
 // The header picks Prompts or Files: every file the agent changed (its file-editing
 // calls, once each, newest first; files.js), with its folder and how long
 // ago; a click (or Enter) opens the prompt that last changed it. Or Links: every
-// link the agent gave (in its words, or a page on its machine, a pull request or
-// something on claude.ai in what its tools said; links.js), once each, newest
-// first; a click (or Enter) opens it in the browser. A page on another machine
-// (localhost there) can't be opened from here: its row says where it is.
+// link the agent gave (in its words, or a pull request or something on claude.ai
+// in what its tools said; links.js), once each, newest first; a click (or Enter)
+// opens it in the browser. Not pages on its own machine (localhost).
 // Claude Code agents only: claude-info.py (Lumiherd's sidebar runs it; on its own, this
 // mod's copy) says which conversation runs in each terminal, from Claude Code's own
 // session files (~/.cache/lumiherd/agents/<terminal>.json); prompts.py reads it.
@@ -224,22 +223,15 @@ export default class Prompts extends View {
       .child(div().flex_none().max_w(220).truncate().text_size(12.5).text_color(t.foreground).child(f.name))
       .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(f.folder))
       .child(div().flex_none().text_size(11).text_color(t.dim).child(ago(f.at)));
-    // A page on the agent's machine is only there when that's another machine.
-    const machine = this.agent?.includes("/") ? this.agent.split("/")[0] : null;
-    const KIND = { pr: "PR", issue: "Issue", artifact: "Claude", local: "Local", web: "Web" };
-    const openLink = (l, cx) => { if (!(machine && l.kind === "local")) cx.open_url(l.url); };
-    const linkRow = (l, i) => {
-      const away = machine && l.kind === "local";
-      return h_flex().id(`link-${i}`).h(30).px(10).gap(8).items_center().rounded(7)
-        .when(!away, (el) => el.cursor_pointer().hover((x) => x.bg(t.hover)))
-        .when(this.linkAt === i, (el) => el.bg(t.raised))
-        .tooltip(away ? `${l.url}\nA page on ${machine}: open it there` : l.url)
-        .on_click((_e, cx) => { this.linkAt = i; openLink(l, cx); cx.notify(); })
-        .child(div().flex_none().w(40).text_size(10.5).text_color(l.kind === "web" ? t.dim : t.accent).child(KIND[l.kind]))
-        .child(div().flex_none().max_w(220).truncate().text_size(12.5).text_color(away ? t.muted : t.foreground).child(l.title))
-        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(away ? `on ${machine} · ${l.where}` : l.where))
-        .child(div().flex_none().text_size(11).text_color(t.dim).child(ago(l.at)));
-    };
+    const KIND = { pr: "PR", issue: "Issue", artifact: "Claude", web: "Web" };
+    const openLink = (l, cx) => cx.open_url(l.url);
+    const linkRow = (l, i) => h_flex().id(`link-${i}`).h(30).px(10).gap(8).items_center().rounded(7).cursor_pointer()
+      .when(this.linkAt === i, (el) => el.bg(t.raised)).hover((x) => x.bg(t.hover)).tooltip(l.url)
+      .on_click((_e, cx) => { this.linkAt = i; openLink(l, cx); cx.notify(); })
+      .child(div().flex_none().w(40).text_size(10.5).text_color(l.kind === "web" ? t.dim : t.accent).child(KIND[l.kind]))
+      .child(div().flex_none().max_w(220).truncate().text_size(12.5).text_color(t.foreground).child(l.title))
+      .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(l.where))
+      .child(div().flex_none().text_size(11).text_color(t.dim).child(ago(l.at)));
     const pick = (id, label, n) => h_flex().id(`timeline-view-${id}`).h(18).px(6).flex_none().items_center().rounded(4).cursor_pointer()
       .text_color(this.view === id ? t.foreground : t.dim).when(this.view === id, (el) => el.bg(t.raised))
       .hover((s) => s.text_color(t.foreground))
