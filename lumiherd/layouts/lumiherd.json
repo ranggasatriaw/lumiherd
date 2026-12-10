@@ -246,7 +246,7 @@
                   "id": "actions",
                   "type": "block",
                   "size": {
-                    "px": 60
+                    "px": 70
                   },
                   "min": 34,
                   "content": {

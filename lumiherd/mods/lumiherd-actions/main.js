@@ -11,6 +11,8 @@
 // Update branch / Pull / Push / Create PR / Clean up as they apply (actions.js),
 // and "Update #N" for a PR behind its base whose branch is in another worktree
 // of the repo.
+// Row 1's buttons are the larger ones, the first git step filled (the one to take
+// next); row 2's are small and quiet. The block is as tall as its rows.
 // Row 2: the repo's root *.sh (or *.ps1 in PowerShell), package.json scripts and
 // Makefile targets.
 // A space on another machine: the machine's name leads row 1 and every button but
@@ -25,7 +27,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, exec, hc, run, spaces, terminals, machines, focused, shared, layout, appHome, readTextFile, writeTextFile } from "herdr";
-import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer, worksIn, worktreeBranches } from "./actions.js";
+import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer, worksIn, worktreeBranches, barHeight } from "./actions.js";
 
 const GITHUB = /^(?:(?:https?|git|ssh):\/\/(?:[^@/]+@)?([^/:]+)(?::[0-9]+)?\/|git@([^:/]+):)(.+?)(?:\.git)?\/?$/;
 
@@ -56,6 +58,7 @@ export default class Actions extends View {
     this.repoOf = {}; // [machine, folder] -> { top: its repo's top folder ("" outside a repo), linked: a linked worktree }
     cx.timer.every(1000, (cx) => this.tick(cx));
     cx.timer.every(300, (cx) => this.follow(cx));
+    cx.timer.every(500, () => { if (this.want && this.want !== this.height) { this.height = this.want; run("layout.resize", { id: "actions", px: this.want }); } });
   }
 
   where() {
@@ -315,16 +318,17 @@ export default class Actions extends View {
   render(cx) {
     const t = theme();
     const w = this.where();
-    const box = (...kids) => v_flex().id("lumiherd-actions").size_full().min_h(0).justify_center().gap(4).px(8).py(4)
+    const box = (...kids) => v_flex().id("lumiherd-actions").size_full().min_h(0).justify_center().gap(6).px(8).py(6)
       .rounded(10).bg(t.background).border_1().border_color(t.border).text_size(11.5).text_color(t.foreground).children(kids.filter(Boolean));
-    const note = (text, color = t.dim) => div().truncate().text_color(color).child(text);
-    const pill = (id) => h_flex().id(id).flex_none().h(22).px(8).items_center().rounded(6).border_1().cursor_pointer().hover((s) => s.bg(t.hover));
+    const note = (text, color = t.dim) => div().h(20).flex_none().truncate().text_color(color).child(text);
+    const pill = (id) => h_flex().id(id).flex_none().h(28).px(11).items_center().rounded(7).border_1().cursor_pointer().text_size(12.5).font_medium().hover((s) => s.bg(t.hover));
     if (!w?.shell) {
+      this.want = barHeight({ top: Boolean(w?.machine), scripts: false, notes: (w?.machine ? 0 : 1) + (this.error ? 1 : 0) });
       if (!w?.machine) return box(note("No small shell on this computer"));
       const place = placeOf(w.machine);
       const up = machines().some((m) => m.name === w.machine && m.layout === "ready");
       return box(
-        h_flex().gap(8).items_center()
+        h_flex().h(28).flex_none().gap(8).items_center()
           .child(note(up ? `No small shell on ${place}` : `Waiting for ${place}`))
           .when(up, (el) => el.child(pill("act-start").border_color(t.border)
             .tooltip(`Starts a shell on ${place}; exit ends it`)
@@ -334,31 +338,45 @@ export default class Actions extends View {
         this.error && note(this.error, t.ansi1),
       );
     }
-    if (!w.kind) return box(note(`lumi-shell is running ${w.program ?? "a program"}`));
-    const button = (b) => {
+    if (!w.kind) { this.want = barHeight({ top: false, scripts: false, notes: 1 }); return box(note(`lumi-shell is running ${w.program ?? "a program"}`)); }
+    // look: "main" (the next git step: filled), "git" (the row's others) or "script".
+    const button = (b, look) => {
       const armed = answer(this.sure, b.id, drawn, 0) !== "arm";
       const busy = this.sending === b.id;
-      return pill(`act-${b.id}`)
-        .border_color(armed ? t.ansi1 : t.border).text_color(armed ? t.ansi1 : t.foreground)
+      const big = look !== "script", main = look === "main" && !armed;
+      return h_flex().id(`act-${b.id}`).flex_none().h(big ? 28 : 22).px(big ? 11 : 8).items_center().rounded(big ? 7 : 6).border_1().cursor_pointer()
+        .text_size(big ? 12.5 : 11.5).when(big, (el) => el.font_medium())
+        .bg(main ? t.solid : big ? t.background : t.raised)
+        .border_color(armed ? t.ansi1 : main ? t.solid : big ? t.border : t.raised)
+        .text_color(armed ? t.ansi1 : main ? t.solid_foreground : big ? t.foreground : t.muted)
+        .when(!main, (el) => el.hover((s) => s.bg(t.hover).text_color(armed ? t.ansi1 : t.foreground)))
         .tooltip(b.tip && b.cmd ? `${b.tip}: ${b.cmd}` : b.tip || b.cmd)
         .on_click((_e, cx) => this.press(b.id, drawn, cx))
         .when(busy, (el) => el.opacity(0.5))
         .child(armed ? b.ask ?? "Sure?" : b.label);
+    };
+    // The PR's state, tinted when it needs something.
+    const chip = (text) => {
+      const c = /behind/.test(text) ? t.ansi3 : /merged/.test(text) ? t.ansi5 : /closed/.test(text) ? t.ansi1 : null;
+      return h_flex().flex_none().h(20).px(7).items_center().rounded(10).text_size(11).border_1()
+        .border_color(c ?? t.border).text_color(c ?? t.muted).when(Boolean(c) && /^#[0-9a-f]{6}$/i.test(c), (el) => el.bg(c + "1f")).child(text);
     };
     const drawn = keyOf(w);
     const { fresh, g, here, git, scripts, status, place } = this.offer(w);
     const top = [...here, ...git];
     const idle = !top.length && !status && !scripts.length && !this.error && w.folder
       ? (g ? "Nothing to do here" : !fresh || !this.git ? "Reading git…" : this.git.why ?? "Not a git repository") : null;
+    const hasTop = Boolean(place || top.length || status);
+    this.want = barHeight({ top: hasTop, scripts: scripts.length > 0, notes: (this.error ? 1 : 0) + (!place && idle ? 1 : 0) });
     return box(
-      (place || top.length || status) && h_flex().id("actions-top").gap(6).items_center().overflow_x_scrollbar()
-        .when(Boolean(place), (el) => el.child(h_flex().id("actions-machine").flex_none().h(22).px(7).items_center().rounded(6).bg(t.hover).text_color(t.accent)
+      hasTop && h_flex().id("actions-top").h(28).flex_none().gap(6).items_center().overflow_x_scrollbar()
+        .when(Boolean(place), (el) => el.child(h_flex().id("actions-machine").flex_none().h(28).px(9).items_center().rounded(7).bg(t.hover).text_size(12.5).font_medium().text_color(t.accent)
           .tooltip(`Buttons type into the shell on ${place}; all but cd here ask first`).child(place)))
-        .when(here.length > 0, (el) => el.child(button(here[0])))
-        .when(Boolean(status), (el) => el.child(div().flex_none().text_color(t.dim).child(status)))
-        .children(top.slice(here.length).map(button))
+        .when(here.length > 0, (el) => el.child(button(here[0], "git")))
+        .children(git.map((b, i) => button(b, i === 0 ? "main" : "git")))
+        .when(Boolean(status), (el) => el.child(chip(status)))
         .when(Boolean(place && idle), (el) => el.child(div().flex_none().text_color(t.dim).child(idle))),
-      scripts.length > 0 && h_flex().id("actions-scripts").gap(6).items_center().overflow_x_scrollbar().children(scripts.map(button)),
+      scripts.length > 0 && h_flex().id("actions-scripts").h(22).flex_none().gap(5).items_center().overflow_x_scrollbar().children(scripts.map((b) => button(b, "script"))),
       this.error && note(this.error, t.ansi1),
       !place && idle && note(idle),
     );

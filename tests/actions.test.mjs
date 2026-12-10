@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shellKind, quote, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer, worksIn, worktreeBranches } from "../lumiherd/mods/lumiherd-actions/actions.js";
+import { shellKind, quote, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer, worksIn, worktreeBranches, barHeight } from "../lumiherd/mods/lumiherd-actions/actions.js";
 
 test("shellKind", () => {
   assert.equal(shellKind("zsh"), "posix");
@@ -275,4 +275,13 @@ test("gitButtons: Update names the repo, so it can't reach another repo's PR of 
     others: [{ number: 489, headRefName: "docs/x", baseRefName: "main", mergeStateStatus: "BEHIND" }] };
   assert.deepEqual(gitButtons(s, "posix").filter((b) => b.id.startsWith("update")).map((b) => b.cmd),
     ["gh pr update-branch 31 --repo o/r", "gh pr update-branch 489 --repo o/r"]);
+});
+
+test("barHeight: the block as tall as its rows", () => {
+  assert.equal(barHeight({ top: true, scripts: true }), 70);
+  assert.equal(barHeight({ top: true, scripts: false }), 42);
+  assert.equal(barHeight({ top: false, scripts: true }), 36);
+  assert.equal(barHeight({ top: true, scripts: true, notes: 1 }), 96);
+  assert.equal(barHeight({ top: false, scripts: false, notes: 1 }), 34);
+  assert.equal(barHeight({ top: false, scripts: false }), 36);
 });
