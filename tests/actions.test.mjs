@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shellKind, quote, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer } from "../lumiherd/mods/lumiherd-actions/actions.js";
+import { shellKind, quote, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer, worksIn } from "../lumiherd/mods/lumiherd-actions/actions.js";
 
 test("shellKind", () => {
   assert.equal(shellKind("zsh"), "posix");
@@ -64,7 +64,23 @@ test("gitButtons: on the default branch, not GitHub", () => {
   assert.deepEqual(ids(gitButtons({ ...base, branch: null }, "posix")), []);
 });
 
+test("gitButtons: Update branch when the PR is behind its base, whatever GitHub's merge state says", () => {
+  const pr = { number: 31, state: "OPEN", mergeStateStatus: "CLEAN", baseRefName: "main" };
+  assert.deepEqual(gitButtons({ ...base, pr: { ...pr, behind: 3 } }, "posix").filter((b) => b.id === "update"),
+    [{ id: "update", label: "Update branch", cmd: "gh pr update-branch 31" }]);
+  assert.deepEqual(gitButtons({ ...base, pr: { ...pr, behind: 0 } }, "posix").filter((b) => b.id === "update"), []);
+  assert.deepEqual(gitButtons({ ...base, pr: { ...pr, state: "MERGED", behind: 3 } }, "posix").filter((b) => b.id === "update"), []);
+});
+
+test("worksIn: an agent's own word for its folder counts only for a linked worktree", () => {
+  assert.equal(worksIn("/code/app", "/code/app/.claude/worktrees/fix", true), "/code/app/.claude/worktrees/fix");
+  assert.equal(worksIn("/code/app", "/code/other", false), "/code/app");
+  assert.equal(worksIn("/code/app", null, false), "/code/app");
+  assert.equal(worksIn(null, "/code/app-wt", true), "/code/app-wt");
+});
+
 test("prStatus", () => {
+  assert.equal(prStatus({ number: 31, state: "OPEN", mergeStateStatus: "CLEAN", baseRefName: "main", behind: 2 }), "#31 · behind main");
   assert.equal(prStatus(null), "");
   assert.equal(prStatus({ number: 31, state: "OPEN", mergeStateStatus: "BEHIND", baseRefName: "main" }), "#31 · behind main");
   assert.equal(prStatus({ number: 31, state: "MERGED" }), "#31 · merged");

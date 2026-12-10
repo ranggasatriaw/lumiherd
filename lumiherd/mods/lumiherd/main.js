@@ -910,6 +910,9 @@ export default class Spaces extends View {
           // Each agent's context used (%), for Lumi (lumi-pet), when it changes.
           const ctx = Object.fromEntries(Object.entries(info).filter(([, i]) => i?.context != null).map(([k, i]) => [k, Math.round(i.context)]));
           if (JSON.stringify(ctx) !== JSON.stringify(shared("lumiherd.contexts") ?? {})) setShared("lumiherd.contexts", ctx);
+          // The folder each agent says it works in, for the actions bar (lumiherd-actions).
+          const folders = Object.fromEntries(Object.entries(info).filter(([, i]) => i?.cwd).map(([k, i]) => [k, i.cwd.replace(/\/+$/, "")]));
+          if (JSON.stringify(folders) !== JSON.stringify(shared("lumiherd.folders") ?? {})) setShared("lumiherd.folders", folders);
           cx.notify();
         } else if (ssh || subsChanged || Object.values(subs).some((l) => l.some((x) => Date.now() / 1000 - x.at < 70))) {
           cx.notify(); // a connection started, is still going, or ended

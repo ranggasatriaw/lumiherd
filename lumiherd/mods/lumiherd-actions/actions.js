@@ -40,12 +40,23 @@ export function withCd(cmd, folder, cwd, kind) {
   return cmd ? cd + join(kind) + cmd : cd;
 }
 
+// GitHub calls a PR BEHIND only where the base branch demands up-to-date branches;
+// behind is the count of base commits it lacks, wherever that is.
+const late = (pr) => pr.mergeStateStatus === "BEHIND" || pr.behind > 0;
+
+// The folder a focused program works in: its terminal's, unless its agent says it is
+// in a linked worktree (a Claude Code that entered one stays, as a process, where it
+// started). Any other folder it names comes and goes with a shell command.
+export function worksIn(cwd, said, linked) {
+  return said && linked ? said : cwd;
+}
+
 export function gitButtons(s, kind) {
   if (!s.branch) return [];
   const out = [];
   const onBase = s.branch === s.base;
   const pr = s.github ? s.pr : null;
-  if (pr?.state === "OPEN" && pr.mergeStateStatus === "BEHIND")
+  if (pr?.state === "OPEN" && late(pr))
     out.push({ id: "update", label: "Update branch", cmd: `gh pr update-branch ${pr.number}` });
   if (s.upstream && s.behind > 0) out.push({ id: "pull", label: "Pull", cmd: "git pull" });
   const merged = pr?.state === "MERGED";
@@ -63,7 +74,7 @@ export function prStatus(pr) {
   if (pr.state === "MERGED") return `#${pr.number} · merged`;
   if (pr.state === "CLOSED") return `#${pr.number} · closed`;
   if (pr.isDraft) return `#${pr.number} · draft`;
-  if (pr.mergeStateStatus === "BEHIND") return `#${pr.number} · behind ${pr.baseRefName}`;
+  if (late(pr)) return `#${pr.number} · behind ${pr.baseRefName}`;
   return `#${pr.number}`;
 }
 

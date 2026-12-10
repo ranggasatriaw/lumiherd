@@ -1,7 +1,8 @@
 // Actions bar: buttons above the small shell (block "actions", between the side
 // panel's panel-body stack and panel-shell). Each one types its command into
 // lumi-shell on the shown space's computer, in the repo of the terminal last
-// focused in that space (a worktree has its own branch and PR), else the space's
+// focused in that space (a worktree has its own branch and PR; an agent that
+// entered one says so through the sidebar's lumiherd.folders), else the space's
 // folder, so its output shows there and runs with that computer's own logins.
 // The small shell (the panel-shell stack) follows the space: it shows that
 // computer's lumi-shell, or this computer's while the other machine has none.
@@ -22,7 +23,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, exec, hc, run, spaces, terminals, machines, focused, shared, layout, appHome, readTextFile, writeTextFile } from "herdr";
-import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer } from "./actions.js";
+import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer, worksIn } from "./actions.js";
 
 const GITHUB = /^(?:(?:https?|git|ssh):\/\/(?:[^@/]+@)?([^/:]+)(?::[0-9]+)?\/|git@([^:/]+):)(.+?)(?:\.git)?\/?$/;
 
@@ -49,8 +50,8 @@ export default class Actions extends View {
     this.error = null;
     this.tried = null; // the last step follow() took, and when
     this.starting = new Set(); // machines a shell is being started on
-    this.lastCwd = {}; // space id -> the cwd of the terminal last focused in it
-    this.repoOf = {}; // [machine, cwd] -> its repo's top folder, or "" outside a repo
+    this.lastCwd = {}; // space id -> the terminal last focused in it, and its cwd
+    this.repoOf = {}; // [machine, folder] -> { top: its repo's top folder ("" outside a repo), linked: a linked worktree }
     cx.timer.every(1000, (cx) => this.tick(cx));
     cx.timer.every(300, (cx) => this.follow(cx));
   }
@@ -63,16 +64,19 @@ export default class Actions extends View {
     const program = shell?.agent ?? shell?.program?.name ?? null;
     const f = focused();
     // f.pane: a pane of the space, not the small shell's block (focused() has no pane for a layout block).
-    if (f?.space === space.id && f.pane && f.cwd) this.lastCwd[space.id] = f.cwd;
-    const cwd = this.lastCwd[space.id] ?? null;
-    const repo = cwd ? this.repoOf[JSON.stringify([machine, cwd])] : null;
+    if (f?.space === space.id && f.pane && f.cwd) this.lastCwd[space.id] = { cwd: f.cwd, terminal: f.terminal };
+    const last = this.lastCwd[space.id];
+    const said = (last && shared("lumiherd.folders")?.[last.terminal]) || null;
+    const cwd = worksIn(last?.cwd ?? null, said, Boolean(said && this.repoOf[JSON.stringify([machine, said])]?.linked));
+    const repo = cwd ? this.repoOf[JSON.stringify([machine, cwd])]?.top : null;
     const kind = shellKind(program);
-    return { space, machine, folder: repo || space.folder || null, cwd, shell, at: shellCwd(shell, kind), program, kind };
+    return { space, machine, folder: repo || space.folder || null, cwd, said, shell, at: shellCwd(shell, kind), program, kind };
   }
 
   tick(cx) {
     const w = this.where();
     if (w?.cwd) this.findRepo(w.machine, w.cwd, cx);
+    if (w?.said) this.findRepo(w.machine, w.said, cx);
     const key = keyOf(w);
     if (key !== this.key) {
       this.key = key;
@@ -146,11 +150,12 @@ export default class Actions extends View {
     this.repoBusy = true;
     cx.spawn(async (cx) => {
       try {
-        const r = await exec("git", ["-C", cwd, "rev-parse", "--show-toplevel"], { on: machine }).catch(() => null);
+        const r = await exec("git", ["-C", cwd, "rev-parse", "--show-toplevel", "--absolute-git-dir"], { on: machine }).catch(() => null);
         if (!r) return; // git didn't run (the machine went away): asked again next tick
-        const top = r.code === 0 ? r.stdout.trim() : "";
+        const [top = "", dir = ""] = r.code === 0 ? r.stdout.trim().split("\n").map((l) => l.trim()) : [];
         // git answers C:/Users/… on Windows; the shell's cd and samePath expect the cwd's own separators.
-        this.repoOf[k] = top && cwd.includes("\\") ? top.replace(/\//g, "\\") : top;
+        // A linked worktree's git dir sits under the main one's worktrees/.
+        this.repoOf[k] = { top: top && cwd.includes("\\") ? top.replace(/\//g, "\\") : top, linked: /[\\/]worktrees[\\/][^\\/]+$/.test(dir) };
         if (top) cx.notify();
       } finally {
         this.repoBusy = false;
@@ -223,6 +228,11 @@ export default class Actions extends View {
         if (key !== this.key || this.git?.branch !== branch || r?.code !== 0) return;
         let pr = null;
         try { pr = JSON.parse(r.stdout)[0] ?? null; } catch {}
+        if (pr?.state === "OPEN") {
+          const c = await exec("gh", ["api", `repos/${slug}/compare/${encodeURIComponent(pr.baseRefName)}...${encodeURIComponent(branch)}`, "--jq", ".behind_by"]).catch(() => null);
+          pr.behind = c?.code === 0 ? Number(c.stdout.trim()) || 0 : 0;
+          if (key !== this.key || this.git?.branch !== branch) return;
+        }
         if (JSON.stringify(pr) === JSON.stringify(this.pr)) return;
         this.pr = pr;
         cx.notify();
