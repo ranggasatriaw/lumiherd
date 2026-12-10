@@ -30,6 +30,20 @@ session there, and the New menu resumes the ones started there); a browser
 design mode, Slack and Linear bots and phone emulators, which are outside what
 Herdr mods are for.
 
+## Scheduled agents (researched 2026-12-10)
+
+Source: [herdr-automations](https://github.com/DnzzL/herdr-automations) (MIT).
+
+- **Automations panel.** A prompt on a cron line: at its hour an agent starts in
+  a fresh worktree of a repo (`auto/<name>-<time>`) and leaves a branch to
+  review. Install it as it is instead of rebuilding it: its Go binary (a service
+  at login, `backend: hc`) schedules, its `app/mods/automations` mod draws the
+  panel (an inbox of finished runs, run now, pause, a form with the next runs).
+  Lumiherd's part: a block in `panel-body`, a button in `lumiherd-tabs`, a switch
+  in Options, a Help topic. Try it on the Mac with one real automation first;
+  Windows is community-supported there. Runs spend the weekly limits unattended
+  and their worktrees pile up until `herdr-automations cleanup`.
+
 ## Smaller items
 
 - `codex.sh` on Windows.
