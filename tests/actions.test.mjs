@@ -269,3 +269,10 @@ test("gitButtons: Update for a PR behind its base in another worktree, while thi
   ]);
   assert.deepEqual(gitButtons({ branch: "main", base: "main", github: false, pr: null, others }, "posix"), []);
 });
+
+test("gitButtons: Update names the repo, so it can't reach another repo's PR of the same number", () => {
+  const s = { ...base, slug: "o/r", pr: { number: 31, state: "OPEN", mergeStateStatus: "BEHIND", baseRefName: "main" },
+    others: [{ number: 489, headRefName: "docs/x", baseRefName: "main", mergeStateStatus: "BEHIND" }] };
+  assert.deepEqual(gitButtons(s, "posix").filter((b) => b.id.startsWith("update")).map((b) => b.cmd),
+    ["gh pr update-branch 31 --repo o/r", "gh pr update-branch 489 --repo o/r"]);
+});
