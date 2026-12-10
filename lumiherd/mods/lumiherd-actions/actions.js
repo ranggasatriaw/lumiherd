@@ -118,7 +118,23 @@ export function checksPrompt(number, failed) {
   return `PR #${number}'s checks failed: ${each.join("; ")}. Find why, fix it, run the checks locally where you can, and push.`;
 }
 
-// Review comments: unresolved threads (path and line) and reviews asking for changes.
+// The review comments still to address, from the GraphQL pullRequest's reviewThreads
+// and latestReviews: the first comment of each unresolved, current thread and each
+// reviewer's latest review when it asks for changes. Only from the repo's owner,
+// members and collaborators: the agent takes the text as your own prompt, and on a
+// public repo anyone can comment on a PR.
+const TRUSTED = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+export function reviewComments(p) {
+  const item = (c, path, line) => ({ author: c.author?.login ?? "someone", path, line, body: c.body });
+  const reviews = (p?.latestReviews?.nodes ?? [])
+    .filter((x) => x.state === "CHANGES_REQUESTED" && TRUSTED.has(x.authorAssociation) && x.body?.trim())
+    .map((x) => item(x, null, null));
+  const threads = (p?.reviewThreads?.nodes ?? [])
+    .filter((x) => !x.isResolved && !x.isOutdated && TRUSTED.has(x.comments?.nodes?.[0]?.authorAssociation))
+    .map((x) => item(x.comments.nodes[0], x.path, x.line));
+  return [...reviews, ...threads];
+}
+
 export function reviewPrompt(number, comments) {
   const per = Math.max(120, Math.floor(600 / Math.max(1, comments.length)));
   const each = comments.map((c) => `[${c.author}${c.path ? ` on ${c.path}${c.line ? `:${c.line}` : ""}` : ""}] ${oneLine(c.body, per)}`);

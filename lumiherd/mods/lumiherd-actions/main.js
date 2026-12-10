@@ -6,7 +6,8 @@
 // Row 1: "cd here" while the shell is in another folder, the branch's PR (#31 ·
 // behind main), then Update branch / Pull / Push / Create PR / Clean up as they
 // apply (actions.js), and Fix checks / Send review, which send the PR's failed
-// checks or open review comments to the agent in that last focused terminal.
+// checks or open review comments (the owner's and collaborators' only) to the
+// agent in that last focused terminal.
 // Row 2: the repo's root *.sh (or *.ps1 in PowerShell), package.json scripts and
 // Makefile targets.
 // Data: spaces(), focused() and terminals() (the space, its folder and machine; the
@@ -16,7 +17,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, exec, hc, spaces, terminals, agents, focused, shared } from "herdr";
-import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, failedChecks, agentButtons } from "./actions.js";
+import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, failedChecks, agentButtons, reviewComments } from "./actions.js";
 
 const GITHUB = /^(?:(?:https?|git|ssh):\/\/(?:[^@/]+@)?([^/:]+)(?::[0-9]+)?\/|git@([^:/]+):)(.+?)(?:\.git)?\/?$/;
 
@@ -180,22 +181,15 @@ export default class Actions extends View {
     });
   }
 
-  // Review comments still to address: the first comment of each unresolved thread
-  // (not outdated) and each reviewer's latest review when it asks for changes.
+  // The PR's review comments still to address (reviewComments: from the owner and collaborators only).
   async readReview(slug, number) {
     const [owner, name] = slug.split("/");
     const query = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){"
-      + "reviewThreads(first:50){nodes{isResolved isOutdated path line comments(first:1){nodes{author{login} body}}}} "
-      + "latestReviews(first:20){nodes{state author{login} body}}}}}";
+      + "reviewThreads(first:50){nodes{isResolved isOutdated path line comments(first:1){nodes{author{login} authorAssociation body}}}} "
+      + "latestReviews(first:20){nodes{state author{login} authorAssociation body}}}}}";
     const r = await exec("gh", ["api", "graphql", "-f", `query=${query}`, "-f", `o=${owner}`, "-f", `r=${name}`, "-F", `n=${number}`]).catch(() => null);
     if (r?.code !== 0) return [];
-    try {
-      const p = JSON.parse(r.stdout).data.repository.pullRequest;
-      const threads = p.reviewThreads.nodes.filter((x) => !x.isResolved && !x.isOutdated && x.comments.nodes[0])
-        .map((x) => ({ author: x.comments.nodes[0].author?.login ?? "someone", path: x.path, line: x.line, body: x.comments.nodes[0].body }));
-      const reviews = p.latestReviews.nodes.filter((x) => x.state === "CHANGES_REQUESTED" && x.body?.trim()).map((x) => ({ author: x.author?.login ?? "someone", path: null, line: null, body: x.body }));
-      return [...reviews, ...threads];
-    } catch { return []; }
+    try { return reviewComments(JSON.parse(r.stdout).data?.repository?.pullRequest); } catch { return []; }
   }
 
   // What the bar offers for w, from git and PR state read for that same space only:

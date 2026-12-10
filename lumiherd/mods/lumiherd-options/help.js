@@ -301,7 +301,7 @@ export function helpTopics(view, t) {
           line(key("cd here"), "The shell is in another folder: go to this space's"),
           line(key("Clean up"), "After the merge: switch to main, pull, delete the branch (click twice)"),
           line(key("Fix checks"), "The PR's checks failed: tell the agent you were last in which, and how to read why"),
-          line(key("Send review"), "Open review comments: send them to that agent to address"),
+          line(key("Send review"), "Open review comments from the repo's owner and collaborators: send them to that agent"),
           line(key("check.sh"), "The project's scripts: *.sh (*.ps1 in PowerShell), npm scripts, make targets"),
           note("Hide it in Options › Panels & Lumi"),
         ]),
