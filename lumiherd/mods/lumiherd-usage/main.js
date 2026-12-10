@@ -25,7 +25,7 @@
 // Each is as fresh as that program's last run; a limit whose reset time has
 // passed shows 0%. Limits belong to the account, not the computer: Gemini's come
 // from whichever connected computer saved them last (REMOTE), when it's the same
-// plan; Claude's are the furthest on of every reading of the same account
+// plan; Claude's are the latest of every reading of the same account
 // (accountUuid in ~/.claude.json), as a computer's sessions each save their own (further()). Lumiherd's Options › Usage (shared "sidebar.options": usage,
 // usageClaude, usageCodex, usageGemini, usageZai) hides the section or a service.
 
@@ -33,6 +33,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, exec, home, appHome, run, shared, setShared, layout, notify, readTextFile, machines } from "herdr";
 import { shExec, shAt } from "./sh.js";
+import { further } from "./limits.js";
 
 const BLOCK = "usage";
 // Is this copy the Lumiherd layout's (its "usage" block above the footer)? Else it
@@ -65,16 +66,6 @@ const CLAUDE_PLAN = `jq -r '.oauthAccount.planDisplayName // empty' "$HOME/.clau
 const ACCOUNT = `grep -o '"accountUuid": *"[^"]*"' "$HOME/.claude.json" 2>/dev/null | head -n 1 | sed 's/.*"\\([^"]*\\)"$/\\1/'`;
 // Another computer's saved limits and Claude account, a line each (empty when missing).
 const REMOTE = `u="$HOME/.cache/lumiherd/usage"; tr -d '\\n' 2>/dev/null < "$u/claude.json"; echo; tr -d '\\n' 2>/dev/null < "$u/antigravity.json"; echo; ${ACCOUNT}`;
-
-// Of two readings of one limit, the one further on: the later window, or in the
-// same window (resets within a minute) the one with more used. Sessions each save
-// the limits of their own last reply, so the newest file isn't the newest reading.
-function further(a, b) {
-  if (!a || !b) return a ?? b ?? null;
-  const ra = a.resets_at ?? 0, rb = b.resets_at ?? 0;
-  if (Math.abs(ra - rb) > 60) return ra > rb ? a : b;
-  return (b.used_percentage ?? 0) > (a.used_percentage ?? 0) ? b : a;
-}
 
 // Seconds as "3h 54m", "6d 23h", "12m".
 function left(s) {
