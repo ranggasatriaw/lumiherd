@@ -1360,7 +1360,7 @@ export default class Spaces extends View {
         })
         .on_mouse_down("right", (_e, cx) => {
           cx.stop_propagation();
-          this.rightClick(`p:${p.pane}`, () => openOverlay({ mod: "lumiherd-menu", kind: "popup", width: 220, height: 300, props: { tab: "pane", target: { pane: p.pane, terminal: p.terminal } } }));
+          this.rightClick(`p:${p.pane}`, () => openOverlay({ mod: "lumiherd-menu", kind: "popup", width: 220, height: 340, props: { tab: "pane", target: { pane: p.pane, terminal: p.terminal } } }));
         })
         // The agent's status left of its icon, so what follows can sit flush right;
         // on hover an x there closes the terminal. An agent's own icon; a plain
