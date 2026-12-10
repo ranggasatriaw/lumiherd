@@ -8,10 +8,14 @@
 # the computer whose Claude it is; prints nothing unless that Claude is billed by use
 # (claude.json, saved by Lumiherd's status line). Parsed files are kept in a cache, so a
 # refresh is cheap.
+# --report adds what the Usages panel shows on any plan: each day by project, what
+# the last hour cost, and Codex's tokens (its session files, ~/.codex/sessions; no
+# prices here, so no cost).
 import datetime, json, os, re, sys
 
 DAYS = 30
-VERSION = 7  # Bump when prices change or a call's entry does: the cache holds costs.
+RECENT = 60  # minutes
+VERSION = 8  # Bump when prices change or a call's entry does: the cache holds costs.
 # Dollars per million tokens: input, output, cache read. A cache write is 1.25x input
 # for 5 minutes, 2x for an hour.
 PRICES = {
@@ -88,7 +92,7 @@ def tokens(u):
 
 
 def read_transcript(path):
-    # Each API call once, by its id ({"calls": {id: [day, model, cost]}}): it spans several
+    # Each API call once, by its id ({"calls": {id: [day, model, cost, tokens, time]}}): it spans several
     # lines. And the folder most of them ran in ("cwd"): the session's project, though
     # it started in a scratch folder or cd'ed into a subfolder now and then.
     calls, where = {}, {}
@@ -105,7 +109,7 @@ def read_transcript(path):
                 at = datetime.datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00"))
                 c = cost(name, use)
                 if c is not None:
-                    calls[d.get("requestId") or d.get("uuid")] = [at.astimezone().strftime("%Y-%m-%d"), name, round(c, 7), tokens(use)]
+                    calls[d.get("requestId") or d.get("uuid")] = [at.astimezone().strftime("%Y-%m-%d"), name, round(c, 7), tokens(use), int(at.timestamp())]
                     if d.get("cwd"):
                         where[d["cwd"]] = where.get(d["cwd"], 0) + c
             except (ValueError, KeyError, TypeError, AttributeError):
@@ -113,7 +117,40 @@ def read_transcript(path):
     return {"calls": calls, "cwd": max(where, key=where.get) if where else None}
 
 
-def scan(root, cutoff, cache):
+def read_codex(path):
+    # A Codex session: its tokens by day and model ({"rows": {"day\tmodel": [input not
+    # from the cache, output, input from the cache]}}) and its folder. Codex writes the
+    # session's running total after each step, and repeats it: the difference from the
+    # one before is what a step used.
+    rows, cwd, model, was = {}, None, "?", None
+    with open(path, encoding="utf-8", errors="replace") as f:
+        for line in f:
+            if '"token_count"' not in line and '"turn_context"' not in line and '"session_meta"' not in line:
+                continue
+            try:
+                d = json.loads(line)
+                p = d.get("payload") or {}
+                if d.get("type") == "session_meta":
+                    cwd = p.get("cwd") or cwd
+                elif d.get("type") == "turn_context":
+                    model = p.get("model") or model
+                elif p.get("type") == "token_count" and p.get("info"):
+                    t = p["info"].get("total_token_usage") or {}
+                    now = [t.get("input_tokens") or 0, t.get("output_tokens") or 0, t.get("cached_input_tokens") or 0]
+                    step = now if was is None or any(a < b for a, b in zip(now, was)) else [a - b for a, b in zip(now, was)]
+                    was = now
+                    if any(step):
+                        at = datetime.datetime.fromisoformat(d["timestamp"].replace("Z", "+00:00"))
+                        row = rows.setdefault(f"{at.astimezone().strftime('%Y-%m-%d')}\t{model}", [0, 0, 0])
+                        row[0] += max(step[0] - step[2], 0)
+                        row[1] += step[1]
+                        row[2] += step[2]
+            except (ValueError, KeyError, TypeError, AttributeError):
+                continue
+    return {"rows": rows, "cwd": cwd}
+
+
+def scan(root, cutoff, cache, read=read_transcript):
     # Every transcript, subagents' too, changed since cutoff; the cache for those unchanged.
     files = {}
     for folder, _dirs, names in os.walk(root):
@@ -132,7 +169,7 @@ def scan(root, cutoff, cache):
                 files[p] = old
                 continue
             try:
-                files[p] = [s.st_mtime, s.st_size, read_transcript(p)]
+                files[p] = [s.st_mtime, s.st_size, read(p)]
             except OSError:
                 pass
     return files
@@ -159,8 +196,9 @@ def main():
         with open(store) as f:
             saved = json.load(f)
         cache = saved["files"] if saved.get("v") == VERSION else {}
+        codex_cache = saved.get("codex", {}) if saved.get("v") == VERSION else {}
     except (OSError, ValueError, KeyError):
-        cache = {}
+        cache, codex_cache = {}, {}
     now = datetime.datetime.now()
     days = [(now - datetime.timedelta(days=i)).strftime("%Y-%m-%d") for i in range(DAYS - 1, -1, -1)]
     # A resumed chat copies its history into a new file: one count per call across files.
@@ -180,7 +218,14 @@ def main():
     by_project = {d: {} for d in days}
     # A day's cost and tokens by project and model: {day: {(project, model): [cost, in, out, read, write]}}.
     cells = {d: {} for d in days}
-    for day, name, c, tok, pr in calls.values():
+    # The last hour's, by project and model.
+    recent, since = {}, now.timestamp() - RECENT * 60
+    for day, name, c, tok, at, pr in calls.values():
+        if at >= since:
+            cell = recent.setdefault((pr, name), [0, 0, 0, 0, 0])
+            cell[0] += c
+            for i, n in enumerate(tok):
+                cell[i + 1] += n
         if day in by_day:
             by_day[day][name] = by_day[day].get(name, 0) + c
             by_project[day][pr] = by_project[day].get(pr, 0) + c
@@ -188,10 +233,11 @@ def main():
             cell[0] += c
             for i, n in enumerate(tok):
                 cell[i + 1] += n
+    codex = scan(os.path.join(home, ".codex", "sessions"), now.timestamp() - (DAYS + 1) * 86400, codex_cache, read_codex) if report else codex_cache
     tmp = f"{store}.{os.getpid()}"
     try:
         with open(tmp, "w") as f:
-            json.dump({"v": VERSION, "files": files}, f, separators=(",", ":"))
+            json.dump({"v": VERSION, "files": files, "codex": codex}, f, separators=(",", ":"))
         os.replace(tmp, store)
     except OSError:
         pass
@@ -201,6 +247,18 @@ def main():
             row["projects"] = {n: round(c, 6) for n, c in by_project[row["day"]].items()}
             # [project, model, cost, input, output, cache read, cache write]
             row["rows"] = [[pr, m, round(v[0], 6), *v[1:]] for (pr, m), v in cells[row["day"]].items()]
+        out["recent"] = {"minutes": RECENT, "rows": [[pr, m, round(v[0], 6), *v[1:]] for (pr, m), v in recent.items()]}
+        # Codex's rows have the same shape, with no cost and no cache write.
+        theirs = {d: {} for d in days}
+        for f in codex.values():
+            pr = project_name(f[2]["cwd"])
+            for key, v in f[2]["rows"].items():
+                day, m = key.split("\t", 1)
+                if day in theirs:
+                    cell = theirs[day].setdefault((pr, m), [0, 0, 0])
+                    for i, n in enumerate(v):
+                        cell[i] += n
+        out["codex"] = [{"day": d, "rows": [[pr, m, 0, v[0], v[1], v[2], 0] for (pr, m), v in theirs[d].items()]} for d in days]
         out = {"at": int(now.timestamp()), "estimate": "tokens at list prices, not a bill", **out}
         tmp = os.path.join(usage, f"report.json.{os.getpid()}")
         try:

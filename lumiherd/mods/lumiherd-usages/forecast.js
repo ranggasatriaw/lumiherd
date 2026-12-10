@@ -73,3 +73,30 @@ export function shares(days, since, most) {
   const rest = list.slice(most).reduce((s, [, c]) => s + c, 0);
   return [...list.slice(0, most).map(([name, c]) => ({ name, share: round(c) })), ...(rest > 0 ? [{ name: null, share: round(rest) }] : [])];
 }
+
+// The window as a column per day, for a chart: used, the % by that day's end (what
+// the days cost, as parts of what's used now; today: what's used now); ahead, the
+// % a day to come ends at on this pace; even, where an even pace ends that day.
+// Days with no usable hours in the window (it resets at 8) have no column.
+export function week(limit, days, now) {
+  const f = forecast(limit, now);
+  if (!f) return [];
+  const start = limit.resetsAt - WEEK, all = usable(start, limit.resetsAt), gone = usable(start, now);
+  const cost = {};
+  for (const d of days) if (d.day >= dayOf(start)) cost[d.day] = (d.rows ?? []).reduce((s, r) => s + (r[2] ?? 0), 0);
+  const total = Object.values(cost).reduce((s, c) => s + c, 0);
+  if (!total) return [];
+  const used = Math.max(0, limit.used ?? 0), rate = used / Math.max(gone, USABLE_DAY);
+  const out = [];
+  let sum = 0;
+  for (let day = midnight(start); day < limit.resetsAt; day = nextMidnight(day)) {
+    const from = Math.max(day, start), end = Math.min(nextMidnight(day), limit.resetsAt), name = dayOf(day);
+    sum += cost[name] ?? 0;
+    if (!usable(from, end)) continue;
+    const today = from <= now && now < end;
+    out.push({ day: name, today, even: (usable(start, end) / all) * 100,
+      used: today ? used : end <= now ? (sum / total) * used : null,
+      ahead: end > now && !today ? used + rate * usable(now, end) : null });
+  }
+  return out;
+}
