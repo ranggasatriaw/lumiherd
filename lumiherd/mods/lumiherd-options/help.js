@@ -303,6 +303,8 @@ export function helpTopics(view, t) {
           .child(h_flex().h(22).px(8).items_center().rounded(6).border_1().border_color(t.border).text_size(11.5).child("Update branch"))), [
           note("Every button types its command into the small shell, in this space's folder"),
           line(key("cd here"), "The shell is in another folder: go to this space's (PowerShell: always there)"),
+          line(key("#31"), "The branch's PR: state, title, checks, review, size; click for the PRs panel"),
+          line(key("Update #31"), "A PR in another worktree of the repo has its own row; Update while it's behind"),
           line(key("Clean up"), "After the merge: switch to main, pull, delete the branch (click twice)"),
           line(key("check.sh"), "The project's scripts: *.sh (*.ps1 in PowerShell), npm scripts, make targets"),
           line(key("Start shell"), "A space on another machine: starts its small shell there"),

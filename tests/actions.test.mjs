@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shellKind, quote, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer, worksIn, worktreeBranches } from "../lumiherd/mods/lumiherd-actions/actions.js";
+import { shellKind, quote, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer, worksIn, worktreeBranches, barHeight, prFacts } from "../lumiherd/mods/lumiherd-actions/actions.js";
 
 test("shellKind", () => {
   assert.equal(shellKind("zsh"), "posix");
@@ -275,4 +275,33 @@ test("gitButtons: Update names the repo, so it can't reach another repo's PR of 
     others: [{ number: 489, headRefName: "docs/x", baseRefName: "main", mergeStateStatus: "BEHIND" }] };
   assert.deepEqual(gitButtons(s, "posix").filter((b) => b.id.startsWith("update")).map((b) => b.cmd),
     ["gh pr update-branch 31 --repo o/r", "gh pr update-branch 489 --repo o/r"]);
+});
+
+test("barHeight: the block as tall as its rows", () => {
+  assert.equal(barHeight({ top: true, scripts: true }), 70);
+  assert.equal(barHeight({ top: true, scripts: false }), 42);
+  assert.equal(barHeight({ top: false, scripts: true }), 36);
+  assert.equal(barHeight({ top: true, scripts: true, notes: 1 }), 96);
+  assert.equal(barHeight({ top: false, scripts: false, notes: 1 }), 34);
+  assert.equal(barHeight({ top: false, scripts: false }), 36);
+  assert.equal(barHeight({ top: true, scripts: true, prs: 2 }), 138);
+  assert.equal(barHeight({ top: false, scripts: false, prs: 1 }), 42);
+});
+
+test("prFacts: the checks, the review and the size of an open PR", () => {
+  const run = (status, conclusion) => ({ __typename: "CheckRun", status, conclusion });
+  assert.deepEqual(prFacts({ state: "OPEN", statusCheckRollup: [run("COMPLETED", "SUCCESS"), run("COMPLETED", "SKIPPED")], reviewDecision: "APPROVED", additions: 52, deletions: 17 }),
+    { checks: "passing", checksText: "checks passing", review: "approved", size: "+52 \u221217" });
+  assert.equal(prFacts({ state: "OPEN", statusCheckRollup: [run("COMPLETED", "SUCCESS"), run("COMPLETED", "FAILURE"), run("IN_PROGRESS", null)] }).checksText, "1 check failing");
+  assert.equal(prFacts({ state: "OPEN", statusCheckRollup: [run("COMPLETED", "SUCCESS"), run("QUEUED", null)] }).checksText, "checks running");
+  assert.equal(prFacts({ state: "OPEN", statusCheckRollup: [{ __typename: "StatusContext", state: "ERROR" }, { __typename: "StatusContext", state: "FAILURE" }] }).checksText, "2 checks failing");
+  assert.equal(prFacts({ state: "OPEN", statusCheckRollup: [{ __typename: "StatusContext", state: "PENDING" }] }).checks, "running");
+  assert.deepEqual(prFacts({ state: "OPEN", statusCheckRollup: [], reviewDecision: "" }), { checks: null, checksText: "", review: "", size: "" });
+  assert.equal(prFacts({ state: "OPEN", reviewDecision: "CHANGES_REQUESTED" }).review, "changes requested");
+  assert.equal(prFacts({ state: "OPEN", reviewDecision: "REVIEW_REQUIRED" }).review, "review required");
+});
+
+test("prFacts: nothing for a PR that's merged or closed, or none", () => {
+  assert.equal(prFacts({ state: "MERGED", statusCheckRollup: [] }), null);
+  assert.equal(prFacts(null), null);
 });

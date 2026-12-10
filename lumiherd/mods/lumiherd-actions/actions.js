@@ -51,6 +51,15 @@ export function worksIn(cwd, said, linked) {
   return said && linked ? said : cwd;
 }
 
+// The block's height for what it shows: the git row (28px buttons), a row for
+// each other PR (28px), the scripts' row (22px), a line of text (20px) each, 6px
+// between and around, its 1px border.
+export function barHeight({ top, scripts, notes = 0, prs = 0 }) {
+  const rows = [...(top ? [28] : []), ...Array(prs).fill(28), ...(scripts ? [22] : []), ...Array(notes).fill(20)];
+  if (!rows.length) rows.push(22);
+  return rows.reduce((s, r) => s + r, 0) + 6 * (rows.length + 1) + 2;
+}
+
 // The branches checked out in a repo's other worktrees (git worktree list --porcelain).
 export function worktreeBranches(porcelain, current) {
   return [...String(porcelain ?? "").matchAll(/^branch refs\/heads\/(.+?)\r?$/gm)].map((m) => m[1]).filter((b) => b !== current);
@@ -89,6 +98,22 @@ export function prStatus(pr) {
   if (pr.isDraft) return `#${pr.number} · draft`;
   if (late(pr)) return `#${pr.number} · behind ${pr.baseRefName}`;
   return `#${pr.number}`;
+}
+
+// What an open PR waits on, in words: its checks (GitHub's statusCheckRollup: check
+// runs and commit statuses), its review, and its size. Null unless it's open.
+export function prFacts(pr) {
+  if (pr?.state !== "OPEN") return null;
+  const runs = pr.statusCheckRollup ?? [];
+  const failed = runs.filter((r) => /^(FAILURE|TIMED_OUT|CANCELLED|ACTION_REQUIRED|STARTUP_FAILURE|ERROR)$/.test(r.conclusion ?? r.state ?? "")).length;
+  const running = runs.some((r) => (r.__typename === "CheckRun" ? r.status !== "COMPLETED" : /^(PENDING|EXPECTED)$/.test(r.state ?? "")));
+  const checks = failed ? "failing" : running ? "running" : runs.length ? "passing" : null;
+  return {
+    checks,
+    checksText: failed ? `${failed} ${failed === 1 ? "check" : "checks"} failing` : checks ? `checks ${checks}` : "",
+    review: { APPROVED: "approved", CHANGES_REQUESTED: "changes requested", REVIEW_REQUIRED: "review required" }[pr.reviewDecision] ?? "",
+    size: pr.additions != null || pr.deletions != null ? `+${pr.additions ?? 0} \u2212${pr.deletions ?? 0}` : "",
+  };
 }
 
 // plain: scripts git holds without the execute bit, which ./x.sh can't run.
