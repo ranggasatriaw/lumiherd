@@ -99,6 +99,22 @@ export function prStatus(pr) {
   return `#${pr.number}`;
 }
 
+// What an open PR waits on, in words: its checks (GitHub's statusCheckRollup: check
+// runs and commit statuses), its review, and its size. Null unless it's open.
+export function prFacts(pr) {
+  if (pr?.state !== "OPEN") return null;
+  const runs = pr.statusCheckRollup ?? [];
+  const failed = runs.filter((r) => /^(FAILURE|TIMED_OUT|CANCELLED|ACTION_REQUIRED|STARTUP_FAILURE|ERROR)$/.test(r.conclusion ?? r.state ?? "")).length;
+  const running = runs.some((r) => (r.__typename === "CheckRun" ? r.status !== "COMPLETED" : /^(PENDING|EXPECTED)$/.test(r.state ?? "")));
+  const checks = failed ? "failing" : running ? "running" : runs.length ? "passing" : null;
+  return {
+    checks,
+    checksText: failed ? `${failed} ${failed === 1 ? "check" : "checks"} failing` : checks ? `checks ${checks}` : "",
+    review: { APPROVED: "approved", CHANGES_REQUESTED: "changes requested", REVIEW_REQUIRED: "review required" }[pr.reviewDecision] ?? "",
+    size: pr.additions != null || pr.deletions != null ? `+${pr.additions ?? 0} \u2212${pr.deletions ?? 0}` : "",
+  };
+}
+
 // plain: scripts git holds without the execute bit, which ./x.sh can't run.
 export function scriptButtons({ files = [], plain = [], npm = [], make = [] }, kind) {
   const ext = kind === "powershell" ? ".ps1" : ".sh";

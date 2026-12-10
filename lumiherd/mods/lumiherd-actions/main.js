@@ -11,6 +11,9 @@
 // Update branch / Pull / Push / Create PR / Clean up as they apply (actions.js),
 // and "Update #N" for a PR behind its base whose branch is in another worktree
 // of the repo.
+// After them the branch's PR fills the row: its number and state, its title, its
+// checks (a dot: green passing, amber running, red failing), its review and its
+// size; a click shows it in the PRs panel (in the browser without one).
 // Row 1's buttons are the larger ones, the first git step filled (the one to take
 // next); row 2's are small and quiet. The block is as tall as its rows.
 // Row 2: the repo's root *.sh (or *.ps1 in PowerShell), package.json scripts and
@@ -27,7 +30,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, exec, hc, run, spaces, terminals, machines, focused, shared, layout, appHome, readTextFile, writeTextFile } from "herdr";
-import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer, worksIn, worktreeBranches, barHeight } from "./actions.js";
+import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer, worksIn, worktreeBranches, barHeight, prFacts } from "./actions.js";
 
 const GITHUB = /^(?:(?:https?|git|ssh):\/\/(?:[^@/]+@)?([^/:]+)(?::[0-9]+)?\/|git@([^:/]+):)(.+?)(?:\.git)?\/?$/;
 
@@ -56,6 +59,7 @@ export default class Actions extends View {
     this.starting = new Set(); // machines a shell is being started on
     this.lastCwd = {}; // space id -> the terminal last focused in it, and its cwd
     this.repoOf = {}; // [machine, folder] -> { top: its repo's top folder ("" outside a repo), linked: a linked worktree }
+    readTextFile(`${appHome()}/mods/branch-pr/mod.json`).then((text) => { this.prPanel = text != null; }).catch(() => {});
     cx.timer.every(1000, (cx) => this.tick(cx));
     cx.timer.every(300, (cx) => this.follow(cx));
     cx.timer.every(500, () => { if (this.want && this.want !== this.height) { this.height = this.want; run("layout.resize", { id: "actions", px: this.want }); } });
@@ -230,11 +234,13 @@ export default class Actions extends View {
     cx.spawn(async (cx) => {
       try {
         const r = await exec("gh", ["pr", "list", "--repo", slug, "--head", branch, "--state", "all", "--limit", "1",
-          "--json", "number,state,mergeStateStatus,baseRefName,isDraft"]).catch(() => null);
+          "--json", "number,state,mergeStateStatus,baseRefName,isDraft,title,url,reviewDecision,statusCheckRollup,additions,deletions"]).catch(() => null);
         // A read for the branch before a switch (Clean up) mustn't land on the new one.
         if (key !== this.key || this.git?.branch !== branch || r?.code !== 0) return;
         let pr = null;
         try { pr = JSON.parse(r.stdout)[0] ?? null; } catch {}
+        // Only what the bar reads: a check's times change with every run.
+        if (pr) pr.statusCheckRollup = (pr.statusCheckRollup ?? []).map((c) => ({ __typename: c.__typename, status: c.status, conclusion: c.conclusion, state: c.state }));
         if (pr?.state === "OPEN") {
           const c = await exec("gh", ["api", `repos/${slug}/compare/${encodeURIComponent(pr.baseRefName)}...${encodeURIComponent(branch)}`, "--jq", ".behind_by"]).catch(() => null);
           pr.behind = c?.code === 0 ? Number(c.stdout.trim()) || 0 : 0;
@@ -278,6 +284,7 @@ export default class Actions extends View {
       git: g ? onMachine(gitButtons({ ...g, github: Boolean(g.slug), pr, others }, w.kind), place) : [],
       scripts: g ? onMachine(scriptButtons(g, w.kind), place) : [],
       status: g ? prStatus(pr) : "",
+      pr: g ? pr : null,
     };
   }
 
@@ -361,8 +368,26 @@ export default class Actions extends View {
       return h_flex().flex_none().h(20).px(7).items_center().rounded(10).text_size(11).border_1()
         .border_color(c ?? t.border).text_color(c ?? t.muted).when(Boolean(c) && /^#[0-9a-f]{6}$/i.test(c), (el) => el.bg(c + "1f")).child(text);
     };
+    // The PR across the rest of the row.
+    const strip = (pr, text) => {
+      const f = prFacts(pr), hidden = shared("lumiherd.private");
+      const dot = { failing: t.ansi1, running: t.ansi3, passing: t.ansi2 }[f?.checks];
+      const fact = (el) => h_flex().flex_none().gap(4).items_center().text_size(11).text_color(t.muted).children(el);
+      return h_flex().id("actions-pr").flex_1().min_w(0).h(28).pl(2).pr(6).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
+        .tooltip(pr?.title && !hidden ? `${pr.title}\nClick: show it in the PRs panel` : "Click: show it in the PRs panel")
+        .on_click((_e, cx) => {
+          if (!this.prPanel && pr?.url) return cx.open_url(pr.url);
+          run("layout.select", { stack: "panel-body", child: "prs" });
+          run("layout.show", { id: "panel" });
+        })
+        .child(chip(text))
+        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(hidden ? "" : pr?.title ?? ""))
+        .when(Boolean(dot), (el) => el.child(fact([div().size(7).rounded(4).bg(dot), f.checksText])))
+        .when(Boolean(f?.review), (el) => el.child(fact([f.review]).text_color(f.review === "approved" ? t.ansi2 : f.review === "changes requested" ? t.ansi1 : t.muted)))
+        .when(Boolean(f?.size), (el) => el.child(fact([f.size]).text_color(t.dim)));
+    };
     const drawn = keyOf(w);
-    const { fresh, g, here, git, scripts, status, place } = this.offer(w);
+    const { fresh, g, here, git, scripts, status, place, pr } = this.offer(w);
     const top = [...here, ...git];
     const idle = !top.length && !status && !scripts.length && !this.error && w.folder
       ? (g ? "Nothing to do here" : !fresh || !this.git ? "Reading git…" : this.git.why ?? "Not a git repository") : null;
@@ -374,7 +399,7 @@ export default class Actions extends View {
           .tooltip(`Buttons type into the shell on ${place}; all but cd here ask first`).child(place)))
         .when(here.length > 0, (el) => el.child(button(here[0], "git")))
         .children(git.map((b, i) => button(b, i === 0 ? "main" : "git")))
-        .when(Boolean(status), (el) => el.child(chip(status)))
+        .when(Boolean(status), (el) => el.child(strip(pr, status)))
         .when(Boolean(place && idle), (el) => el.child(div().flex_none().text_color(t.dim).child(idle))),
       scripts.length > 0 && h_flex().id("actions-scripts").h(22).flex_none().gap(5).items_center().overflow_x_scrollbar().children(scripts.map((b) => button(b, "script"))),
       this.error && note(this.error, t.ansi1),
