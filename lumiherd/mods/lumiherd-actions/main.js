@@ -373,7 +373,7 @@ export default class Actions extends View {
       const f = prFacts(pr), hidden = shared("lumiherd.private");
       const dot = { failing: t.ansi1, running: t.ansi3, passing: t.ansi2 }[f?.checks];
       const fact = (el) => h_flex().flex_none().gap(4).items_center().text_size(11).text_color(t.muted).children(el);
-      return h_flex().id("actions-pr").flex_1().min_w(0).h(28).pl(2).pr(6).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
+      return h_flex().id("actions-pr").flex_1().min_w(0).overflow_hidden().h(28).pl(2).pr(6).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
         .tooltip(pr?.title && !hidden ? `${pr.title}\nClick: show it in the PRs panel` : "Click: show it in the PRs panel")
         .on_click((_e, cx) => {
           if (!this.prPanel && pr?.url) return cx.open_url(pr.url);
@@ -394,11 +394,14 @@ export default class Actions extends View {
     const hasTop = Boolean(place || top.length || status);
     this.want = barHeight({ top: hasTop, scripts: scripts.length > 0, notes: (this.error ? 1 : 0) + (!place && idle ? 1 : 0) });
     return box(
-      hasTop && h_flex().id("actions-top").h(28).flex_none().gap(6).items_center().overflow_x_scrollbar()
-        .when(Boolean(place), (el) => el.child(h_flex().id("actions-machine").flex_none().h(28).px(9).items_center().rounded(7).bg(t.hover).text_size(12.5).font_medium().text_color(t.accent)
-          .tooltip(`Buttons type into the shell on ${place}; all but cd here ask first`).child(place)))
-        .when(here.length > 0, (el) => el.child(button(here[0], "git")))
-        .children(git.map((b, i) => button(b, i === 0 ? "main" : "git")))
+      // The buttons keep their width; the PR takes what's left, its title giving
+      // way first (a row that scrolls wouldn't shrink it).
+      hasTop && h_flex().id("actions-top").h(28).flex_none().gap(6).items_center().overflow_hidden()
+        .when(Boolean(place) || top.length > 0, (el) => el.child(h_flex().id("actions-git").flex_none().gap(6).items_center()
+          .when(Boolean(place), (el) => el.child(h_flex().id("actions-machine").flex_none().h(28).px(9).items_center().rounded(7).bg(t.hover).text_size(12.5).font_medium().text_color(t.accent)
+            .tooltip(`Buttons type into the shell on ${place}; all but cd here ask first`).child(place)))
+          .when(here.length > 0, (el) => el.child(button(here[0], "git")))
+          .children(git.map((b, i) => button(b, i === 0 ? "main" : "git")))))
         .when(Boolean(status), (el) => el.child(strip(pr, status)))
         .when(Boolean(place && idle), (el) => el.child(div().flex_none().text_color(t.dim).child(idle))),
       scripts.length > 0 && h_flex().id("actions-scripts").h(22).flex_none().gap(5).items_center().overflow_x_scrollbar().children(scripts.map((b) => button(b, "script"))),
