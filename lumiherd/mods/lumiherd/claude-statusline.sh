@@ -42,9 +42,10 @@ case "${CLAUDE_CODE_USE_FOUNDRY:-}" in ""|0|false) ;; *) api=Foundry ;; esac
 [ -z "$api" ] || printf '{"at":%s,"api":"%s"}\n' "$(date +%s)" "$api" > "$u/claude.json"
 # Every session saves here, each with the limits of its own last reply: one that
 # sits idle still has last hour's, and would put them back every time its line is
-# drawn. So a limit is only replaced by one further on: a later window, or the
-# same window (resets within a minute of it) with as much used or more. One this
-# session doesn't have stays while its window runs.
+# drawn. So each is saved with when its session last replied (as_of), and is only
+# replaced by one further on: a later window, or the same window (resets within a
+# minute of it) from a reply no older. Not by more used: a limit reset by hand goes
+# down in its window. One this session doesn't have stays while its window runs.
 # One session at a time reads and writes it (the others skip this turn: their
 # line is drawn again in a few seconds); a lock left by one cut short goes a minute on.
 lock="$u/claude.json.lock"
@@ -57,20 +58,23 @@ if mkdir "$lock" 2>/dev/null; then
   find "$u" -maxdepth 1 -name 'claude.json.[0-9]*' -mmin +1 -exec rm -f {} + 2>/dev/null
   old=$(jq -c 'select(type == "object")' "$u/claude.json" 2>/dev/null) || old=
   [ -n "$old" ] || old=null
-  printf '%s' "$in" | jq -ce --argjson old "$old" '
+  printf '%s' "$in" | jq -ce --argjson old "$old" --argjson last "$last" '
+    # $last null (no transcript to tell): as an old reply, behind any that says when.
     def further($new; $was):
-      if ($was | type) != "object" or ($was.resets_at // 0) <= now then $new
-      elif ($new | type) != "object" then $was
-      elif ($new.resets_at // 0) > ($was.resets_at // 0) + 60 then $new
-      elif ($new.resets_at // 0) < ($was.resets_at // 0) - 60 then $was
-      elif ($new.used_percentage // 0) >= ($was.used_percentage // 0) then $new
-      else $was end;
+      if ($new | type) != "object" then (if ($was | type) == "object" and ($was.resets_at // 0) > now then $was else null end)
+      else ($new + {as_of: ($last // 0)}) as $new
+      | if ($was | type) != "object" or ($was.resets_at // 0) <= now then $new
+        elif ($new.resets_at // 0) > ($was.resets_at // 0) + 60 then $new
+        elif ($new.resets_at // 0) < ($was.resets_at // 0) - 60 then $was
+        elif $new.as_of >= ($was.as_of // 0) then $new
+        else $was end
+      end;
     select(.rate_limits != null)
     | {at: (now | floor), five_hour: further(.rate_limits.five_hour; $old.five_hour), seven_day: further(.rate_limits.seven_day; $old.seven_day)}' \
     > "$u/claude.json.$$" 2>/dev/null && mv "$u/claude.json.$$" "$u/claude.json" || rm -f "$u/claude.json.$$"
   rmdir "$lock" 2>/dev/null; trap - EXIT
 fi
-# The line shows the limits as saved (the furthest any session has seen), not
+# The line shows the limits as saved (the latest any session has seen), not
 # this session's own, which may be an hour old.
 saved=$(jq -c 'select(type == "object" and (has("api") | not))' "$u/claude.json" 2>/dev/null) || saved=
 [ -n "$saved" ] || saved=null
