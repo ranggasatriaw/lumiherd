@@ -22,8 +22,13 @@ already has Fix with agent for a failed check and Send to agent for unresolved
 review threads); a new-worktree button and handing off to another agent (agents
 already make worktrees and call Codex or GLM for second opinions themselves); a
 phone notification when an agent needs you (Lumi Assist covers it); a chat UI in
-place of the terminal, a browser design mode, Slack and Linear bots and phone
-emulators, which are outside what Herdr mods are for.
+place of the terminal (a lot to build, and it would read the agent's logs, so
+it lags the terminal and shows only finished messages; answering the agent's
+dialogs through it is fragile; flockbook, which does this, has no helper for
+Windows); bringing Claude Desktop's sessions over (`/desktop` moves a terminal
+session there, and the New menu resumes the ones started there); a browser
+design mode, Slack and Linear bots and phone emulators, which are outside what
+Herdr mods are for.
 
 ## Smaller items
 
