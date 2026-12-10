@@ -55,6 +55,8 @@ function items(p, git) {
         ["Rename", "pane.rename", { pane: tg.pane, terminal: tg.terminal }],
         // An agent's work to a space of its own (lumiherd-handoff).
         ...(agents().some((a) => a.address === tg.terminal) ? [["Hand off\u2026", "pane.handoff", { terminal: tg.terminal }]] : []),
+        // A Claude Code chat started over from a short recap (lumiherd does it: shared "lumiherd.recap").
+        ...(agents().some((a) => a.address === tg.terminal && (a.app === "claude-code" || a.program?.key === "claude")) ? [["Clear + recap", "pane.recap", { terminal: tg.terminal }]] : []),
         ...folderItem(paneAt(tg.pane)),
         ["Split right", "pane.split", { direction: "right", pane: tg.pane }],
         ["Split down", "pane.split", { direction: "down", pane: tg.pane }],
@@ -285,6 +287,7 @@ export default class Menu extends View {
       const p = panes().find((x) => x.terminal === it[2].terminal);
       openOverlay({ mod: "lumiherd-handoff", kind: "dialog", width: 420, height: 360, props: { terminal: it[2].terminal, name: (a && agentTask(a, p?.cwd)) || a?.program?.name } });
     }
+    else if (it[1] === "pane.recap") setShared("lumiherd.recap", { terminal: it[2].terminal, at: Date.now() });
     else if (it[1] === "panes.group") movePanes(GROUP, it[2]);
     else if (it[1] === "panes.separate") movePanes(SEPARATE, it[2]);
     else if (it[1] === "close-many") {
