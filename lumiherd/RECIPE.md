@@ -154,7 +154,8 @@ Left to right. All colours are theme names (`canvas`, `chrome`, `background`,
     holds a `pet` block (`lumi-pet`) above `usage`.
 - **Mods**, all `"place": "none"`:
   - `lumiherd`: the sidebar. It also writes shared state the others read:
-    `lumiherd.recentAgents`, `projects.pinned`, `projects.listed`.
+    `lumiherd.recentAgents`, `projects.pinned`, `projects.listed`,
+    `lumiherd.contexts`, `lumiherd.folders` (where each agent says it works).
   - `lumiherd-usage`, `lumiherd-footer`, `lumiherd-tabs`.
   - `lumiherd-prompts` (with `prompts.py`), `lumiherd-tasks`, and `lumi-pet`
     (with its pictures and `make-animation.py`).
