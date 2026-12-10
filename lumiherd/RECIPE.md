@@ -210,7 +210,8 @@ Left to right. All colours are theme names (`canvas`, `chrome`, `background`,
   `~/.claude/sessions/<pid>.json` to its Herdr terminal (the process's
   `HC_TERMINAL_ID`, via `/proc` on Linux or `ps -wwE` on macOS), reads the end
   of its conversation (model, effort from the last API request, context from
-  the last reply's input tokens, cache expiry from its cache write) and writes
+  the last reply's input tokens as a share of the window Claude Code compacts
+  at: 400k, or `autoCompactWindow` in its settings; cache expiry from its cache write) and writes
   `~/.cache/lumiherd/agents/<terminal>.json`. The sidebar runs it every 5s, on
   each computer with a Claude Code agent. `lumiherd/agy-info.py` does the same for Antigravity from
   agy's own files (the presence lock its process holds, the conversation's
