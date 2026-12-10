@@ -51,13 +51,26 @@ export function worksIn(cwd, said, linked) {
   return said && linked ? said : cwd;
 }
 
+// The branches checked out in a repo's other worktrees (git worktree list --porcelain).
+export function worktreeBranches(porcelain, current) {
+  return [...String(porcelain ?? "").matchAll(/^branch refs\/heads\/(.+?)\r?$/gm)].map((m) => m[1]).filter((b) => b !== current);
+}
+
+// s.others: the open PRs of branches in the repo's other worktrees. An agent often
+// works in one without its terminal entering it, so this folder stays on the
+// base branch: those PRs get an Update here (GitHub does it, from any checkout).
 export function gitButtons(s, kind) {
   if (!s.branch) return [];
   const out = [];
   const onBase = s.branch === s.base;
   const pr = s.github ? s.pr : null;
+  // With the repo named: the line is typed into a shell, and a PR's number alone
+  // means whichever repo that shell is in should its cd fail (PowerShell 5 runs on).
+  const update = (n) => `gh pr update-branch ${n}${/^[\w.-]+\/[\w.-]+$/.test(s.slug ?? "") ? ` --repo ${s.slug}` : ""}`;
   if (pr?.state === "OPEN" && late(pr))
-    out.push({ id: "update", label: "Update branch", cmd: `gh pr update-branch ${pr.number}` });
+    out.push({ id: "update", label: "Update branch", cmd: update(pr.number) });
+  for (const o of (s.github ? s.others ?? [] : []).filter(late).slice(0, 3))
+    out.push({ id: `update:${o.number}`, label: `Update #${o.number}`, cmd: update(o.number), tip: `${o.headRefName}, in another worktree, is behind ${o.baseRefName}` });
   if (s.upstream && s.behind > 0) out.push({ id: "pull", label: "Pull", cmd: "git pull" });
   const merged = pr?.state === "MERGED";
   if (!onBase && !s.upstream && !merged) out.push({ id: "push", label: "Push", cmd: `git push -u origin ${arg(s.branch, kind)}` });

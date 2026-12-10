@@ -8,7 +8,9 @@
 // computer's lumi-shell, or this computer's while the other machine has none.
 // Row 1: "cd here" while the shell is in another folder (always in PowerShell,
 // whose folder Herdr can't tell), the branch's PR (#31 · behind main), then
-// Update branch / Pull / Push / Create PR / Clean up as they apply (actions.js).
+// Update branch / Pull / Push / Create PR / Clean up as they apply (actions.js),
+// and "Update #N" for a PR behind its base whose branch is in another worktree
+// of the repo.
 // Row 2: the repo's root *.sh (or *.ps1 in PowerShell), package.json scripts and
 // Makefile targets.
 // A space on another machine: the machine's name leads row 1 and every button but
@@ -23,7 +25,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, exec, hc, run, spaces, terminals, machines, focused, shared, layout, appHome, readTextFile, writeTextFile } from "herdr";
-import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer, worksIn } from "./actions.js";
+import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer, worksIn, worktreeBranches } from "./actions.js";
 
 const GITHUB = /^(?:(?:https?|git|ssh):\/\/(?:[^@/]+@)?([^/:]+)(?::[0-9]+)?\/|git@([^:/]+):)(.+?)(?:\.git)?\/?$/;
 
@@ -82,6 +84,7 @@ export default class Actions extends View {
       this.key = key;
       this.git = null;
       this.pr = null;
+      this.others = [];
       this.gitAt = this.prAt = 0;
       this.sure = null;
       this.error = null;
@@ -184,6 +187,7 @@ export default class Actions extends View {
         const base = defaultBranch(await git("symbolic-ref", "--short", "refs/remotes/origin/HEAD"),
           ((await git("for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/main", "refs/remotes/origin/master")) ?? "").split("\n"));
         const slug = githubSlug(await git("remote", "get-url", "origin"));
+        const elsewhere = worktreeBranches(await git("worktree", "list", "--porcelain"), branch);
         // The worktree as it is: tracked files not deleted, plus new ones not ignored;
         // mode 100644 in the index means no execute bit.
         const which = ["--", ":(glob)*.sh", ":(glob)*.ps1", "package.json", "Makefile"];
@@ -200,7 +204,7 @@ export default class Actions extends View {
         let npm = [];
         if (files.includes("package.json")) try { npm = Object.keys(JSON.parse((await read("package.json")) ?? "{}").scripts ?? {}); } catch {}
         const make = files.includes("Makefile") ? makeTargets(await read("Makefile")) : [];
-        this.setGit(key, { repo: true, branch: branch === "HEAD" ? null : branch, upstream, ahead: counts?.[0] ?? 0, behind: counts?.[1] ?? 0, base, slug, files, plain, npm, make }, cx);
+        this.setGit(key, { repo: true, branch: branch === "HEAD" ? null : branch, upstream, ahead: counts?.[0] ?? 0, behind: counts?.[1] ?? 0, base, slug, elsewhere, files, plain, npm, make }, cx);
       } finally {
         this.gitBusy = false;
       }
@@ -212,12 +216,12 @@ export default class Actions extends View {
     const before = this.git;
     if (JSON.stringify(git) === JSON.stringify(before)) return;
     this.git = git;
-    if (before?.branch !== git.branch) { this.pr = null; this.prAt = 0; }
+    if (before?.branch !== git.branch) { this.pr = null; this.others = []; this.prAt = 0; }
     cx.notify();
   }
 
   readPr(key, cx) {
-    const { slug, branch } = this.git;
+    const { slug, branch, elsewhere = [] } = this.git;
     this.prBusy = true;
     this.prAt = Date.now();
     cx.spawn(async (cx) => {
@@ -233,8 +237,22 @@ export default class Actions extends View {
           pr.behind = c?.code === 0 ? Number(c.stdout.trim()) || 0 : 0;
           if (key !== this.key || this.git?.branch !== branch) return;
         }
-        if (JSON.stringify(pr) === JSON.stringify(this.pr)) return;
+        const behind = async (base, head) => {
+          const c = await exec("gh", ["api", `repos/${slug}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`, "--jq", ".behind_by"]).catch(() => null);
+          return c?.code === 0 ? Number(c.stdout.trim()) || 0 : 0;
+        };
+        // The other worktrees' open PRs (the first few): each one's distance from its base.
+        let others = [];
+        if (elsewhere.length) {
+          const all = await exec("gh", ["pr", "list", "--repo", slug, "--state", "open", "--limit", "50",
+            "--json", "number,headRefName,baseRefName,mergeStateStatus"]).catch(() => null);
+          try { others = all?.code === 0 ? JSON.parse(all.stdout).filter((o) => elsewhere.includes(o.headRefName)).slice(0, 5) : []; } catch {}
+          for (const o of others) if (o.mergeStateStatus !== "BEHIND") o.behind = await behind(o.baseRefName, o.headRefName);
+          if (key !== this.key || this.git?.branch !== branch) return;
+        }
+        if (JSON.stringify([pr, others]) === JSON.stringify([this.pr, this.others ?? []])) return;
         this.pr = pr;
+        this.others = others;
         cx.notify();
       } finally {
         this.prBusy = false;
@@ -248,12 +266,13 @@ export default class Actions extends View {
     const fresh = keyOf(w) === this.key;
     const g = fresh && this.git?.repo ? this.git : null;
     const pr = fresh ? this.pr : null;
+    const others = (fresh ? this.others ?? [] : []).map((o) => (shared("lumiherd.private") ? { ...o, headRefName: "A branch" } : o));
     const here = w.folder && !samePath(w.folder, w.at, w.kind)
       ? [{ id: "cd", label: "cd here", cmd: "", tip: shared("lumiherd.private") ? "Go to this space's folder" : `Go to ${w.folder}` }] : [];
     const place = placeOf(w.machine);
     return {
       fresh, g, here, place,
-      git: g ? onMachine(gitButtons({ ...g, github: Boolean(g.slug), pr }, w.kind), place) : [],
+      git: g ? onMachine(gitButtons({ ...g, github: Boolean(g.slug), pr, others }, w.kind), place) : [],
       scripts: g ? onMachine(scriptButtons(g, w.kind), place) : [],
       status: g ? prStatus(pr) : "",
     };
