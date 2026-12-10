@@ -67,8 +67,9 @@ Left to right. All colours are theme names (`canvas`, `chrome`, `background`,
       it. It's a stack of Files, Changes, PRs, Timeline (`lumiherd-prompts`) and
       Tasks (`lumiherd-tasks`), with the actions bar (`actions`,
       `lumiherd-actions`: buttons that type git, PR and script commands into the
-      shell) and a small shell under it (`panel-shell`, the terminal named
-      `lumi-shell`).
+      shell) and a small shell under it (`panel-shell`, a stack: the terminal
+      named `lumi-shell` and, in a space on another machine, that machine's
+      `lumi-shell` once the bar's Start shell has started one).
   - **Status bar**, 28px: Herdr's `workspace-status`.
 
 **Tasks panel:**
@@ -148,7 +149,8 @@ Left to right. All colours are theme names (`canvas`, `chrome`, `background`,
   - `work-body` row: `main` (`tab: active`, with a pane header from `pane`)
     and `panel`, a column holding the `panel-body` stack (files, changes, prs,
     prompts, tasks), the `actions` block (`lumiherd-actions`) and the
-    `panel-shell` terminal block. The sidebar column
+    `panel-shell` stack (the `shell-here` terminal block; `lumiherd-actions`
+    adds `shell-there` for another machine's shell). The sidebar column
     holds a `pet` block (`lumi-pet`) above `usage`.
 - **Mods**, all `"place": "none"`:
   - `lumiherd`: the sidebar. It also writes shared state the others read:
@@ -188,6 +190,13 @@ Left to right. All colours are theme names (`canvas`, `chrome`, `background`,
 
 - Every mod is `"place": "none"`: nothing shows without the layout, and
   `terminal_menu` must name `lumiherd-menu`.
+- `layout.set` resets what the person set in the window (sizes, what's shown or
+  hidden, the open panel). To change a block and keep those, write the layout's
+  file, as an install does: Herdr loads it at once. `lumiherd-actions` does that
+  for the other machine's shell (`shell-there`).
+- Herdr takes a terminal block out of a personal layout when its terminal ends,
+  with the size the person gave it. So a block whose terminal can end sits in a
+  stack beside one that can't (`panel-shell`): only the ended one goes.
 - Mods can't import from each other. That's why `agent-name.js` and
   `close-plan.js` are copied into each mod that uses them, and each copy must
   stay the same.

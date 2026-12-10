@@ -255,29 +255,36 @@
                 },
                 {
                   "id": "panel-shell",
-                  "type": "block",
+                  "type": "stack",
                   "size": {
                     "px": 200
                   },
                   "min": 80,
-                  "content": {
-                    "terminal": "lumi-shell"
-                  },
-                  "background": "background",
-                  "border": {
-                    "width": 1,
-                    "color": "border"
-                  },
-                  "focus": {
-                    "border": {
-                      "width": 1,
-                      "color": "accent"
+                  "active": "shell-here",
+                  "children": [
+                    {
+                      "id": "shell-here",
+                      "type": "block",
+                      "content": {
+                        "terminal": "lumi-shell"
+                      },
+                      "background": "background",
+                      "border": {
+                        "width": 1,
+                        "color": "border"
+                      },
+                      "focus": {
+                        "border": {
+                          "width": 1,
+                          "color": "accent"
+                        }
+                      },
+                      "radius": 10,
+                      "padding": [
+                        6,
+                        8
+                      ]
                     }
-                  },
-                  "radius": 10,
-                  "padding": [
-                    6,
-                    8
                   ]
                 }
               ],

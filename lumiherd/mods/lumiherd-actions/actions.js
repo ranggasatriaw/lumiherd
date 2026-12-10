@@ -1,7 +1,8 @@
 // The actions bar's pure part: which buttons apply to a space's branch and
 // project, and the command text each one types into the small shell (POSIX
 // shells or PowerShell, which takes `;` between commands: Windows PowerShell 5
-// has no `&&`).
+// has no `&&`). Also which terminal is a computer's small shell, what brings the
+// panel-shell stack to it, and what a button asks on another machine.
 
 const POSIX = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh"]);
 
@@ -91,4 +92,111 @@ export function makeTargets(text) {
 export function defaultBranch(originHead, remotes) {
   if (originHead) return originHead.replace(/^origin\//, "");
   return !remotes.includes("origin/main") && remotes.includes("origin/master") ? "master" : "main";
+}
+
+const SHELL = "lumi-shell";
+
+// machine: a machine's name, or none for this computer. A shell that exited
+// without --rm stays listed as finished.
+export function shellOf(terminals, machine) {
+  return terminals.find((x) => x.name === SHELL && x.state !== "finished"
+    && (machine ? x.address.startsWith(`${machine}/`) : !x.address.includes("/"))) ?? null;
+}
+
+// The folder a shell is in now, or null when Herdr can't tell (a button then types
+// its cd first). A terminal's own cwd is where it started, so it doesn't count; its
+// foreground process's (the shell itself, at a prompt) follows cd. PowerShell's
+// doesn't: its location isn't its process's folder.
+export function shellCwd(shell, kind) {
+  return kind === "powershell" ? null : shell?.foreground?.cwd ?? null;
+}
+
+// What the small shell shows: this computer's shell by its name, as the layout
+// ships it, or another machine's by its address.
+export function shellTarget(shell) {
+  return shell?.address.includes("/") ? shell.address : SHELL;
+}
+
+// The small shell is a stack (panel-shell) of two terminal blocks: this computer's
+// shell, and another machine's. Two blocks, not one whose terminal changes: Herdr
+// takes a terminal block out of the layout when its terminal ends, and this way
+// that leaves this computer's shell showing.
+const STACK = "panel-shell";
+const HERE = "shell-here";
+const THERE = "shell-there";
+
+function find(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = find(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+// What brings the stack in `tree` (layout()) to `want` (shellTarget): a click on one
+// of its blocks ({ select }: layout.select's arguments), the other machine's block
+// put on that shell first ({ point }), or nothing. A layout without the stack: nothing.
+export function shellStep(tree, want) {
+  const stack = find(tree, STACK);
+  if (stack?.type !== "stack" || !find(stack, HERE)) return null;
+  const there = find(stack, THERE);
+  const shown = there && stack.active === THERE ? THERE : HERE;
+  const select = (child) => (shown === child ? null : { select: { stack: STACK, child } });
+  if (want === SHELL) return select(HERE);
+  return there?.content?.terminal === want ? select(THERE) : { point: want };
+}
+
+// tried: the last step taken ({ step, at }). The same one again this soon didn't
+// take (a file Herdr hasn't loaded yet, a write it refused): asking at every look
+// only keeps the disk busy.
+export function repeats(tried, step, now) {
+  return Boolean(tried) && now - tried.at < 2000 && JSON.stringify(tried.step) === JSON.stringify(step);
+}
+
+// A layout file's text with the other machine's block on `terminal` (made like this
+// computer's the first time), or null when there is nothing to write.
+export function pointShell(text, terminal) {
+  let tree = null;
+  try { tree = JSON.parse(text); } catch {}
+  const stack = find(tree, STACK);
+  const here = find(stack, HERE);
+  const there = find(stack, THERE);
+  if (stack?.type !== "stack" || !here || there?.content?.terminal === terminal) return null;
+  if (there) there.content = { terminal };
+  else stack.children.push({ ...here, id: THERE, content: { terminal } });
+  return `${JSON.stringify(tree, null, 2)}\n`;
+}
+
+// hc's arguments for a small shell on a machine: that machine's own shell, in its
+// home. --rm: `exit` leaves nothing behind on a server. No --keep: a shell lost
+// when the machine restarts stays gone until someone starts one again.
+export function startShell(machine) {
+  return ["run", "--on", machine, "--bg", "--no-notify", "--no-parent", "--rm", "--name", SHELL];
+}
+
+// What a failed hc call has to say (null when it worked): its own words, which come
+// as {"error":{"kind","message"}} when it isn't run in a terminal. hidden (privacy
+// mode): they can name a machine or a terminal, so only that it failed.
+export function hcError(r, what, hidden) {
+  if (r.code === 0) return null;
+  const said = (r.stderr || r.stdout || "").trim();
+  let error = null;
+  try { error = JSON.parse(said).error; } catch {}
+  return { kind: error?.kind ?? null, text: (!hidden && (error?.message ?? said.split("\n")[0])) || `${what} failed` };
+}
+
+// name: how the bar names the other machine (none on this computer). There every
+// button asks first: the bar looks the same as here, and a server is no place for a
+// misclick.
+export function onMachine(buttons, name) {
+  return name ? buttons.map((b) => ({ ...b, confirm: true, ask: `Run on ${name}?` })) : buttons;
+}
+
+// A press on a button that asks first. sure: the press it is armed by ({ id, key:
+// the space it was pressed in, at }), if any. "wait": the second click of a double
+// click comes too soon to be an answer.
+export function answer(sure, id, key, now) {
+  if (sure?.id !== id || sure.key !== key) return "arm";
+  return now - sure.at < 500 ? "wait" : "run";
 }
