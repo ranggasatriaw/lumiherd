@@ -3,18 +3,26 @@
 // lumi-shell on the shown space's computer, in the repo of the terminal last
 // focused in that space (a worktree has its own branch and PR), else the space's
 // folder, so its output shows there and runs with that computer's own logins.
-// Row 1: "cd here" while the shell is in another folder, the branch's PR (#31 ·
-// behind main), then Update branch / Pull / Push / Create PR / Clean up as they
-// apply (actions.js). Row 2: the repo's root *.sh (or *.ps1 in PowerShell),
-// package.json scripts and Makefile targets.
-// Data: spaces(), focused() and terminals() (the space, its folder and machine; the
-// focused terminal's cwd; the shell's cwd and program); git on the space's machine; the PR from gh on this computer
-// with --repo (gh over SSH on Windows can't read Credential Manager).
+// The small shell (the panel-shell stack) follows the space: it shows that
+// computer's lumi-shell, or this computer's while the other machine has none.
+// Row 1: "cd here" while the shell is in another folder (always in PowerShell,
+// whose folder Herdr can't tell), the branch's PR (#31 · behind main), then
+// Update branch / Pull / Push / Create PR / Clean up as they apply (actions.js).
+// Row 2: the repo's root *.sh (or *.ps1 in PowerShell), package.json scripts and
+// Makefile targets.
+// A space on another machine: the machine's name leads row 1 and every button but
+// "cd here" asks before it runs ("Run on <machine>?"). Without a lumi-shell there,
+// "Start shell" starts one (only on a click); `exit` in it ends it.
+// Data: spaces(), focused(), terminals() and machines() (the space, its folder and
+// machine; the focused terminal's cwd; the shell's folder and program; whether
+// the machine is connected); layout() and the layout's file (what the small shell shows);
+// git on the space's machine; the PR from gh on this computer with --repo (gh over
+// SSH on Windows can't read Credential Manager).
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, exec, hc, spaces, terminals, focused, shared } from "herdr";
-import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch } from "./actions.js";
+import { theme, exec, hc, run, spaces, terminals, machines, focused, shared, layout, appHome, readTextFile, writeTextFile } from "herdr";
+import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer } from "./actions.js";
 
 const GITHUB = /^(?:(?:https?|git|ssh):\/\/(?:[^@/]+@)?([^/:]+)(?::[0-9]+)?\/|git@([^:/]+):)(.+?)(?:\.git)?\/?$/;
 
@@ -28,6 +36,8 @@ function githubSlug(url) {
 
 const keyOf = (w) => (w ? JSON.stringify([w.machine, w.folder]) : null);
 
+const placeOf = (machine) => (machine ? (shared("lumiherd.private") ? "another machine" : machine) : null);
+
 export default class Actions extends View {
   init(_props, cx) {
     this.key = null;
@@ -37,22 +47,27 @@ export default class Actions extends View {
     this.prAt = 0;
     this.sure = null;
     this.error = null;
+    this.tried = null; // the last step follow() took, and when
+    this.starting = new Set(); // machines a shell is being started on
     this.lastCwd = {}; // space id -> the cwd of the terminal last focused in it
     this.repoOf = {}; // [machine, cwd] -> its repo's top folder, or "" outside a repo
     cx.timer.every(1000, (cx) => this.tick(cx));
+    cx.timer.every(300, (cx) => this.follow(cx));
   }
 
   where() {
     const space = spaces().find((s) => s.active);
     if (!space) return null;
     const machine = space.machine ?? null;
-    const shell = terminals().find((x) => x.name === "lumi-shell" && (machine ? x.address.startsWith(`${machine}/`) : !x.address.includes("/")));
+    const shell = shellOf(terminals(), machine);
     const program = shell?.agent ?? shell?.program?.name ?? null;
     const f = focused();
-    if (f?.space === space.id && f.terminal && f.terminal !== shell?.address && f.cwd) this.lastCwd[space.id] = f.cwd;
+    // f.pane: a pane of the space, not the small shell's block (focused() has no pane for a layout block).
+    if (f?.space === space.id && f.pane && f.cwd) this.lastCwd[space.id] = f.cwd;
     const cwd = this.lastCwd[space.id] ?? null;
     const repo = cwd ? this.repoOf[JSON.stringify([machine, cwd])] : null;
-    return { space, machine, folder: repo || space.folder || null, cwd, shell, program, kind: shellKind(program) };
+    const kind = shellKind(program);
+    return { space, machine, folder: repo || space.folder || null, cwd, shell, at: shellCwd(shell, kind), program, kind };
   }
 
   tick(cx) {
@@ -72,6 +87,56 @@ export default class Actions extends View {
     const now = Date.now();
     if (!this.gitBusy && now - this.gitAt > 15000) this.readGit(w, key, cx);
     if (!this.prBusy && this.git?.slug && this.git.branch && now - this.prAt > 60000) this.readPr(key, cx);
+  }
+
+  // Brings the small shell to the shown space's shell (shellStep). The other
+  // machine's block goes into the layout's file, written as an install writes it:
+  // Herdr loads it and keeps the sizes the person set, which layout.set resets.
+  follow(cx) {
+    const step = shellStep(layout(), shellTarget(this.where()?.shell));
+    const now = Date.now();
+    if (!step || this.pointing || repeats(this.tried, step, now)) return;
+    this.tried = { step, at: now };
+    if (step.select) return run("layout.select", step.select);
+    const name = shared("layout");
+    if (!name) return;
+    this.pointing = true;
+    cx.spawn(async () => {
+      try {
+        const file = `${appHome()}/layouts/${name}.json`;
+        const text = await readTextFile(file);
+        const next = pointShell(text, step.point);
+        // Refused when the file changed since it was read: a later look reads it again.
+        if (next) await writeTextFile(file, next, text);
+      } catch {} finally {
+        this.pointing = false;
+      }
+    });
+  }
+
+  // Only from a click: the machine can be a production server.
+  start(machine, cx) {
+    if (this.starting.has(machine)) return;
+    this.starting.add(machine);
+    this.error = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const r = await hc(startShell(machine)).catch((e) => ({ code: 1, stderr: String(e) }));
+        const failed = hcError(r, "hc run", shared("lumiherd.private"));
+        // name_taken: one runs there already, this computer just hadn't heard of it.
+        if (failed && failed.kind !== "name_taken") {
+          if (this.where()?.machine === machine) this.error = failed.text;
+          return;
+        }
+        // The button stays taken until the shell is listed here: a second click
+        // would only be told the name is taken.
+        for (let i = 0; i < 20 && !shellOf(terminals(), machine); i++) await cx.sleep(250);
+      } finally {
+        this.starting.delete(machine);
+        cx.notify();
+      }
+    });
   }
 
   // The repo a focused terminal is in, once per folder (worktrees come and go rarely).
@@ -105,7 +170,7 @@ export default class Actions extends View {
         const head = await exec("git", ["-C", w.folder, "rev-parse", "--abbrev-ref", "HEAD"], { on: w.machine }).catch(() => null);
         // A folder another user owns (one made from an elevated shell on Windows): git
         // refuses it until it's listed as safe, which is worth saying.
-        if (head?.code !== 0) return this.setGit(key, { repo: false, why: !head ? `Can't run git on ${w.machine ?? "this computer"}`
+        if (head?.code !== 0) return this.setGit(key, { repo: false, why: !head ? `Can't run git on ${placeOf(w.machine) ?? "this computer"}`
           : /dubious ownership/.test(head.stderr ?? "") ? "git refuses this folder (another user owns it): git config --global --add safe.directory <folder>"
           : null }, cx);
         const branch = head.stdout.trim();
@@ -173,12 +238,13 @@ export default class Actions extends View {
     const fresh = keyOf(w) === this.key;
     const g = fresh && this.git?.repo ? this.git : null;
     const pr = fresh ? this.pr : null;
-    const here = w.folder && !samePath(w.folder, w.shell.cwd, w.kind)
+    const here = w.folder && !samePath(w.folder, w.at, w.kind)
       ? [{ id: "cd", label: "cd here", cmd: "", tip: shared("lumiherd.private") ? "Go to this space's folder" : `Go to ${w.folder}` }] : [];
+    const place = placeOf(w.machine);
     return {
-      fresh, g, here,
-      git: g ? gitButtons({ ...g, github: Boolean(g.slug), pr }, w.kind) : [],
-      scripts: g ? scriptButtons(g, w.kind) : [],
+      fresh, g, here, place,
+      git: g ? onMachine(gitButtons({ ...g, github: Boolean(g.slug), pr }, w.kind), place) : [],
+      scripts: g ? onMachine(scriptButtons(g, w.kind), place) : [],
       status: g ? prStatus(pr) : "",
     };
   }
@@ -190,9 +256,11 @@ export default class Actions extends View {
     const o = this.offer(w);
     const b = [...o.here, ...o.git, ...o.scripts].find((x) => x.id === id);
     if (!b) return cx.notify();
-    if (b.confirm && this.sure !== b.id) {
-      this.sure = b.id;
-      cx.timer.after(4000, (cx) => { if (this.sure === b.id) { this.sure = null; cx.notify(); } });
+    const asked = b.confirm ? answer(this.sure, b.id, drawn, Date.now()) : "run";
+    if (asked === "wait") return;
+    if (asked === "arm") {
+      const sure = this.sure = { id: b.id, key: drawn, at: Date.now() };
+      cx.timer.after(4000, (cx) => { if (this.sure === sure) { this.sure = null; cx.notify(); } });
       return cx.notify();
     }
     this.sure = null;
@@ -200,11 +268,11 @@ export default class Actions extends View {
     // half-typed line, so the button stays taken until it returns (and 1.5s at least).
     if (this.sending) return;
     this.sending = b.id;
-    const text = withCd(b.cmd, w.folder, w.shell.cwd, w.kind);
+    const text = withCd(b.cmd, w.folder, w.at, w.kind);
     cx.spawn(async (cx) => {
       const started = Date.now();
       const r = await hc(["send", w.shell.address, text]).catch((e) => ({ code: 1, stderr: String(e) }));
-      this.error = r.code === 0 ? null : (r.stderr || r.stdout || "hc send failed").trim().split("\n")[0];
+      this.error = hcError(r, "hc send", shared("lumiherd.private"))?.text ?? null;
       // Look again soon: the command may have pulled, pushed or merged.
       this.gitAt = Date.now() - 12000;
       this.prAt = Date.now() - 57000;
@@ -221,31 +289,49 @@ export default class Actions extends View {
     const box = (...kids) => v_flex().id("lumiherd-actions").size_full().min_h(0).justify_center().gap(4).px(8).py(4)
       .rounded(10).bg(t.background).border_1().border_color(t.border).text_size(11.5).text_color(t.foreground).children(kids.filter(Boolean));
     const note = (text, color = t.dim) => div().truncate().text_color(color).child(text);
-    if (!w?.shell) return box(note("No small shell on this computer"));
+    const pill = (id) => h_flex().id(id).flex_none().h(22).px(8).items_center().rounded(6).border_1().cursor_pointer().hover((s) => s.bg(t.hover));
+    if (!w?.shell) {
+      if (!w?.machine) return box(note("No small shell on this computer"));
+      const place = placeOf(w.machine);
+      const up = machines().some((m) => m.name === w.machine && m.layout === "ready");
+      return box(
+        h_flex().gap(8).items_center()
+          .child(note(up ? `No small shell on ${place}` : `Waiting for ${place}`))
+          .when(up, (el) => el.child(pill("act-start").border_color(t.border)
+            .tooltip(`Starts a shell on ${place}; exit ends it`)
+            .on_click((_e, cx) => { const now = this.where(); if (now?.machine && !now.shell) this.start(now.machine, cx); })
+            .when(this.starting.has(w.machine), (el) => el.opacity(0.5))
+            .child("Start shell"))),
+        this.error && note(this.error, t.ansi1),
+      );
+    }
     if (!w.kind) return box(note(`lumi-shell is running ${w.program ?? "a program"}`));
     const button = (b) => {
-      const armed = this.sure === b.id;
+      const armed = answer(this.sure, b.id, drawn, 0) !== "arm";
       const busy = this.sending === b.id;
-      return h_flex().id(`act-${b.id}`).flex_none().h(22).px(8).items_center().rounded(6).border_1().cursor_pointer()
+      return pill(`act-${b.id}`)
         .border_color(armed ? t.ansi1 : t.border).text_color(armed ? t.ansi1 : t.foreground)
-        .hover((s) => s.bg(t.hover))
         .tooltip(b.tip && b.cmd ? `${b.tip}: ${b.cmd}` : b.tip || b.cmd)
         .on_click((_e, cx) => this.press(b.id, drawn, cx))
         .when(busy, (el) => el.opacity(0.5))
-        .child(armed ? "Sure?" : b.label);
+        .child(armed ? b.ask ?? "Sure?" : b.label);
     };
     const drawn = keyOf(w);
-    const { fresh, g, here, git, scripts, status } = this.offer(w);
+    const { fresh, g, here, git, scripts, status, place } = this.offer(w);
     const top = [...here, ...git];
+    const idle = !top.length && !status && !scripts.length && !this.error && w.folder
+      ? (g ? "Nothing to do here" : !fresh || !this.git ? "Reading git…" : this.git.why ?? "Not a git repository") : null;
     return box(
-      (top.length || status) && h_flex().id("actions-top").gap(6).items_center().overflow_x_scrollbar()
+      (place || top.length || status) && h_flex().id("actions-top").gap(6).items_center().overflow_x_scrollbar()
+        .when(Boolean(place), (el) => el.child(h_flex().id("actions-machine").flex_none().h(22).px(7).items_center().rounded(6).bg(t.hover).text_color(t.accent)
+          .tooltip(`Buttons type into the shell on ${place}; all but cd here ask first`).child(place)))
         .when(here.length > 0, (el) => el.child(button(here[0])))
         .when(Boolean(status), (el) => el.child(div().flex_none().text_color(t.dim).child(status)))
-        .children(top.slice(here.length).map(button)),
+        .children(top.slice(here.length).map(button))
+        .when(Boolean(place && idle), (el) => el.child(div().flex_none().text_color(t.dim).child(idle))),
       scripts.length > 0 && h_flex().id("actions-scripts").gap(6).items_center().overflow_x_scrollbar().children(scripts.map(button)),
       this.error && note(this.error, t.ansi1),
-      !top.length && !status && !scripts.length && !this.error && w.folder && note(g ? "Nothing to do here"
-        : !fresh || !this.git ? "Reading git…" : this.git.why ?? "Not a git repository"),
+      !place && idle && note(idle),
     );
   }
 }

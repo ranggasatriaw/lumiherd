@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shellKind, quote, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch } from "../lumiherd/mods/lumiherd-actions/actions.js";
+import { shellKind, quote, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, shellOf, shellCwd, shellTarget, shellStep, repeats, pointShell, startShell, hcError, onMachine, answer } from "../lumiherd/mods/lumiherd-actions/actions.js";
 
 test("shellKind", () => {
   assert.equal(shellKind("zsh"), "posix");
@@ -114,4 +114,121 @@ test("defaultBranch", () => {
 test("scriptButtons: a script without +x runs through sh", () => {
   const b = scriptButtons({ files: ["a.sh", "b.sh"], plain: ["b.sh"] }, "posix");
   assert.deepEqual(b.map((x) => x.cmd), ["./a.sh", "sh b.sh"]);
+});
+
+const shells = [
+  { address: "t4", name: "notes", state: "live" },
+  { address: "t1s", name: "lumi-shell", state: "live" },
+  { address: "hyperion/t2", name: "lumi-shell", state: "live" },
+  { address: "vps/t9", name: "lumi-shell", state: "finished" },
+];
+
+test("shellOf: the small shell of a computer", () => {
+  assert.equal(shellOf(shells, null).address, "t1s");
+  assert.equal(shellOf(shells, "hyperion").address, "hyperion/t2");
+  assert.equal(shellOf(shells, "hyper"), null);
+  assert.equal(shellOf(shells, "vps"), null);
+  assert.equal(shellOf([], null), null);
+});
+
+test("shellTarget: what the shell block shows", () => {
+  assert.equal(shellTarget(null), "lumi-shell");
+  assert.equal(shellTarget({ address: "t1s" }), "lumi-shell");
+  assert.equal(shellTarget({ address: "hyperion/t2" }), "hyperion/t2");
+});
+
+const stackOf = (active, there) => ({ id: "root", cloned_from: { name: "main" }, children: [{ id: "panel", size: { px: 368 }, hidden: true, children: [
+  { id: "actions", content: { mod: "lumiherd-actions" } },
+  { id: "panel-shell", type: "stack", size: { px: 200 }, active, children: [
+    { id: "shell-here", type: "block", content: { terminal: "lumi-shell" }, background: "background", radius: 10 },
+    ...(there ? [{ id: "shell-there", type: "block", content: { terminal: there }, background: "background", radius: 10 }] : []),
+  ] },
+] }] });
+const oldLayout = { id: "root", children: [{ id: "panel-shell", type: "block", content: { terminal: "lumi-shell" } }] };
+
+test("shellStep: this computer's shell", () => {
+  assert.equal(shellStep(stackOf("shell-here"), "lumi-shell"), null);
+  assert.equal(shellStep(stackOf("shell-here", "vps/t9"), "lumi-shell"), null);
+  assert.deepEqual(shellStep(stackOf("shell-there", "vps/t9"), "lumi-shell"), { select: { stack: "panel-shell", child: "shell-here" } });
+});
+
+test("shellStep: another machine's shell", () => {
+  assert.deepEqual(shellStep(stackOf("shell-here"), "vps/t9"), { point: "vps/t9" });
+  assert.deepEqual(shellStep(stackOf("shell-here", "old/t1"), "vps/t9"), { point: "vps/t9" });
+  assert.deepEqual(shellStep(stackOf("shell-there", "old/t1"), "vps/t9"), { point: "vps/t9" });
+  assert.deepEqual(shellStep(stackOf("shell-here", "vps/t9"), "vps/t9"), { select: { stack: "panel-shell", child: "shell-there" } });
+  assert.equal(shellStep(stackOf("shell-there", "vps/t9"), "vps/t9"), null);
+});
+
+test("shellStep: a layout without the stack, or a block Herdr dropped", () => {
+  assert.equal(shellStep(oldLayout, "vps/t9"), null);
+  assert.equal(shellStep(null, "vps/t9"), null);
+  assert.equal(shellStep(stackOf("shell-there"), "lumi-shell"), null);
+});
+
+test("repeats: the same step again so soon", () => {
+  const tried = { step: { point: "vps/t9" }, at: 1000 };
+  assert.equal(repeats(null, { point: "vps/t9" }, 1000), false);
+  assert.equal(repeats(tried, { point: "vps/t9" }, 1300), true);
+  assert.equal(repeats(tried, { point: "vps/t9" }, 3000), false);
+  assert.equal(repeats(tried, { point: "hyperion/t2" }, 1300), false);
+  assert.equal(repeats(tried, { select: { stack: "panel-shell", child: "shell-there" } }, 1300), false);
+});
+
+test("pointShell: the other machine's block, made like this computer's", () => {
+  const next = pointShell(JSON.stringify(stackOf("shell-here")), "vps/t9");
+  assert.deepEqual(JSON.parse(next), stackOf("shell-here", "vps/t9"));
+  assert.deepEqual(JSON.parse(pointShell(next, "hyperion/t2")), stackOf("shell-here", "hyperion/t2"));
+});
+
+test("pointShell: nothing to write", () => {
+  assert.equal(pointShell(JSON.stringify(stackOf("shell-here", "vps/t9")), "vps/t9"), null);
+  assert.equal(pointShell(JSON.stringify(oldLayout), "vps/t9"), null);
+  assert.equal(pointShell("{ broken", "vps/t9"), null);
+  assert.equal(pointShell(null, "vps/t9"), null);
+});
+
+test("startShell: a shell on that machine, gone again when it exits", () => {
+  assert.deepEqual(startShell("vps"), ["run", "--on", "vps", "--bg", "--no-notify", "--no-parent", "--rm", "--name", "lumi-shell"]);
+});
+
+test("hcError: what hc said went wrong", () => {
+  const taken = { code: 1, stdout: "", stderr: '{"error":{"hint":"pick another name, or kill the one holding it","kind":"name_taken","message":"a live terminal is already named \\"lumi-shell\\""}}\n' };
+  assert.equal(hcError({ code: 0, stdout: "{}", stderr: "" }, "hc run", false), null);
+  assert.deepEqual(hcError(taken, "hc run", false), { kind: "name_taken", text: 'a live terminal is already named "lumi-shell"' });
+  assert.deepEqual(hcError({ code: 255, stdout: "", stderr: "ssh: connect to host vps port 22: timed out\nmore" }, "hc run", false),
+    { kind: null, text: "ssh: connect to host vps port 22: timed out" });
+  assert.deepEqual(hcError({ code: 1, stdout: "", stderr: "" }, "hc send", false), { kind: null, text: "hc send failed" });
+});
+
+test("hcError: in privacy mode, only that it failed", () => {
+  const gone = { code: 3, stdout: "", stderr: '{"error":{"kind":"not_found","message":"no terminal \\"vps/t9\\""}}' };
+  assert.deepEqual(hcError(gone, "hc send", true), { kind: "not_found", text: "hc send failed" });
+  assert.deepEqual(hcError({ code: 255, stdout: "", stderr: "ssh: connect to host vps" }, "hc run", true), { kind: null, text: "hc run failed" });
+});
+
+test("onMachine: on another machine a button asks before it runs", () => {
+  const b = [{ id: "pull", label: "Pull", cmd: "git pull" }, { id: "cleanup", label: "Clean up", cmd: "git switch main", confirm: true, tip: "Switch" }];
+  assert.deepEqual(onMachine(b, null), b);
+  assert.deepEqual(onMachine(b, "vps"), [
+    { id: "pull", label: "Pull", cmd: "git pull", confirm: true, ask: "Run on vps?" },
+    { id: "cleanup", label: "Clean up", cmd: "git switch main", confirm: true, tip: "Switch", ask: "Run on vps?" },
+  ]);
+});
+
+test("answer: a button that asks runs on a second, deliberate click", () => {
+  assert.equal(answer(null, "pull", "space a", 1000), "arm");
+  const sure = { id: "pull", key: "space a", at: 1000 };
+  assert.equal(answer(sure, "pull", "space a", 1200), "wait");
+  assert.equal(answer(sure, "pull", "space a", 1500), "run");
+  assert.equal(answer(sure, "push", "space a", 1500), "arm");
+  assert.equal(answer(sure, "pull", "space b", 1500), "arm");
+});
+
+test("shellCwd: where the shell is now, when Herdr can tell", () => {
+  assert.equal(shellCwd({ cwd: "/home/u", foreground: { name: "bash", cwd: "/tmp" } }, "posix"), "/tmp");
+  assert.equal(shellCwd({ cwd: "/home/u" }, "posix"), null);
+  assert.equal(shellCwd({ cwd: "/home/u", foreground: null }, "posix"), null);
+  assert.equal(shellCwd({ cwd: "C:\\Users\\x", foreground: { cwd: "C:\\Users\\x" } }, "powershell"), null);
+  assert.equal(shellCwd(null, "posix"), null);
 });

@@ -289,6 +289,7 @@ export function helpTopics(view, t) {
           .child(div().text_color(t.ansi2).child("❯")).child(div().pl(6).text_color(t.muted).child("git status"))), [
           note("A shell under the right panel, the same whichever tab is open (the terminal named lumi-shell)"),
           line(key("exit"), "Gives a fresh shell; the box stays"),
+          line(key("Another machine"), "A space there shows that machine's shell (Start shell); exit ends it"),
           line(key("Right-click"), "In any terminal: copies what's selected, else the menu (Shift: always the menu)"),
           note("Hide it in Options › Panels & Lumi"),
         ]),
@@ -298,9 +299,11 @@ export function helpTopics(view, t) {
           .child(div().text_color(t.dim).child("#31 · behind main"))
           .child(h_flex().h(22).px(8).items_center().rounded(6).border_1().border_color(t.border).text_size(11.5).child("Update branch"))), [
           note("Every button types its command into the small shell, in this space's folder"),
-          line(key("cd here"), "The shell is in another folder: go to this space's"),
+          line(key("cd here"), "The shell is in another folder: go to this space's (PowerShell: always there)"),
           line(key("Clean up"), "After the merge: switch to main, pull, delete the branch (click twice)"),
           line(key("check.sh"), "The project's scripts: *.sh (*.ps1 in PowerShell), npm scripts, make targets"),
+          line(key("Start shell"), "A space on another machine: starts its small shell there"),
+          line(key("Run on …?"), "On another machine every button but cd here asks first (click again)"),
           note("Hide it in Options › Panels & Lumi"),
         ]),
       topic("Timeline",
