@@ -7,17 +7,16 @@
 // The small shell (the panel-shell stack) follows the space: it shows that
 // computer's lumi-shell, or this computer's while the other machine has none.
 // Row 1: "cd here" while the shell is in another folder (always in PowerShell,
-// whose folder Herdr can't tell), the branch's PR (#31 · behind main), then
-// Update branch / Pull / Push / Create PR / Clean up as they apply (actions.js),
-// and "Update #N" for a PR behind its base whose branch is in another worktree
-// of the repo.
-// After them the branch's PR fills the row: its number and state, its title, its
-// checks (a dot: green passing, amber running, red failing), its review and its
-// size; a click shows it in the PRs panel (in the browser without one).
-// Row 1's buttons are the larger ones, the first git step filled (the one to take
-// next); row 2's are small and quiet. The block is as tall as its rows.
-// Row 2: the repo's root *.sh (or *.ps1 in PowerShell), package.json scripts and
-// Makefile targets.
+// whose folder Herdr can't tell), then Update branch / Pull / Push / Create PR /
+// Clean up as they apply (actions.js): the larger buttons, the first git step
+// filled (the one to take next). The branch's PR fills the rest of the row: its
+// number and state (#31 · behind main), its title, its checks (a dot: green
+// passing, amber running, red failing), its review and its size; a click shows it
+// in the PRs panel (in the browser without one).
+// Under it, a row like that for each open PR whose branch is in another worktree
+// of the repo (three at most), with "Update #N" in front while it's behind its base.
+// Last row: the repo's root *.sh (or *.ps1 in PowerShell), package.json scripts
+// and Makefile targets, small and quiet. The block is as tall as its rows.
 // A space on another machine: the machine's name leads row 1 and every button but
 // "cd here" asks before it runs ("Run on <machine>?"). Without a lumi-shell there,
 // "Start shell" starts one (only on a click); `exit` in it ends it.
@@ -240,7 +239,8 @@ export default class Actions extends View {
         let pr = null;
         try { pr = JSON.parse(r.stdout)[0] ?? null; } catch {}
         // Only what the bar reads: a check's times change with every run.
-        if (pr) pr.statusCheckRollup = (pr.statusCheckRollup ?? []).map((c) => ({ __typename: c.__typename, status: c.status, conclusion: c.conclusion, state: c.state }));
+        const slim = (checks) => (checks ?? []).map((c) => ({ __typename: c.__typename, status: c.status, conclusion: c.conclusion, state: c.state }));
+        if (pr) pr.statusCheckRollup = slim(pr.statusCheckRollup);
         if (pr?.state === "OPEN") {
           const c = await exec("gh", ["api", `repos/${slug}/compare/${encodeURIComponent(pr.baseRefName)}...${encodeURIComponent(branch)}`, "--jq", ".behind_by"]).catch(() => null);
           pr.behind = c?.code === 0 ? Number(c.stdout.trim()) || 0 : 0;
@@ -254,8 +254,9 @@ export default class Actions extends View {
         let others = [];
         if (elsewhere.length) {
           const all = await exec("gh", ["pr", "list", "--repo", slug, "--state", "open", "--limit", "50",
-            "--json", "number,headRefName,baseRefName,mergeStateStatus"]).catch(() => null);
-          try { others = all?.code === 0 ? JSON.parse(all.stdout).filter((o) => elsewhere.includes(o.headRefName)).slice(0, 5) : []; } catch {}
+            "--json", "number,state,headRefName,baseRefName,mergeStateStatus,isDraft,title,url,reviewDecision,statusCheckRollup,additions,deletions"]).catch(() => null);
+          try { others = all?.code === 0 ? JSON.parse(all.stdout).filter((o) => elsewhere.includes(o.headRefName)).slice(0, 3) : []; } catch {}
+          for (const o of others) o.statusCheckRollup = slim(o.statusCheckRollup);
           for (const o of others) if (o.mergeStateStatus !== "BEHIND") o.behind = await behind(o.baseRefName, o.headRefName);
           if (key !== this.key || this.git?.branch !== branch) return;
         }
@@ -285,6 +286,7 @@ export default class Actions extends View {
       scripts: g ? onMachine(scriptButtons(g, w.kind), place) : [],
       status: g ? prStatus(pr) : "",
       pr: g ? pr : null,
+      others: g ? others : [],
     };
   }
 
@@ -369,11 +371,11 @@ export default class Actions extends View {
         .border_color(c ?? t.border).text_color(c ?? t.muted).when(Boolean(c) && /^#[0-9a-f]{6}$/i.test(c), (el) => el.bg(c + "1f")).child(text);
     };
     // The PR across the rest of the row.
-    const strip = (pr, text) => {
+    const strip = (pr, text, id) => {
       const f = prFacts(pr), hidden = shared("lumiherd.private");
       const dot = { failing: t.ansi1, running: t.ansi3, passing: t.ansi2 }[f?.checks];
       const fact = (el) => h_flex().flex_none().gap(4).items_center().text_size(11).text_color(t.muted).children(el);
-      return h_flex().id("actions-pr").flex_1().min_w(0).overflow_hidden().h(28).pl(2).pr(6).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
+      return h_flex().id(id).flex_1().min_w(0).overflow_hidden().h(28).pl(2).pr(6).gap(8).items_center().rounded(7).cursor_pointer().hover((s) => s.bg(t.hover))
         .tooltip(pr?.title && !hidden ? `${pr.title}\nClick: show it in the PRs panel` : "Click: show it in the PRs panel")
         .on_click((_e, cx) => {
           if (!this.prPanel && pr?.url) return cx.open_url(pr.url);
@@ -387,12 +389,14 @@ export default class Actions extends View {
         .when(Boolean(f?.size), (el) => el.child(fact([f.size]).text_color(t.dim)));
     };
     const drawn = keyOf(w);
-    const { fresh, g, here, git, scripts, status, place, pr } = this.offer(w);
-    const top = [...here, ...git];
-    const idle = !top.length && !status && !scripts.length && !this.error && w.folder
+    const { fresh, g, here, git, scripts, status, place, pr, others } = this.offer(w);
+    // The other worktrees' PRs have their Update on their own rows.
+    const own = git.filter((b) => !b.id.startsWith("update:"));
+    const top = [...here, ...own];
+    const idle = !top.length && !status && !others.length && !scripts.length && !this.error && w.folder
       ? (g ? "Nothing to do here" : !fresh || !this.git ? "Reading git…" : this.git.why ?? "Not a git repository") : null;
     const hasTop = Boolean(place || top.length || status);
-    this.want = barHeight({ top: hasTop, scripts: scripts.length > 0, notes: (this.error ? 1 : 0) + (!place && idle ? 1 : 0) });
+    this.want = barHeight({ top: hasTop, prs: others.length, scripts: scripts.length > 0, notes: (this.error ? 1 : 0) + (!place && idle ? 1 : 0) });
     return box(
       // The buttons keep their width; the PR takes what's left, its title giving
       // way first (a row that scrolls wouldn't shrink it).
@@ -401,9 +405,12 @@ export default class Actions extends View {
           .when(Boolean(place), (el) => el.child(h_flex().id("actions-machine").flex_none().h(28).px(9).items_center().rounded(7).bg(t.hover).text_size(12.5).font_medium().text_color(t.accent)
             .tooltip(`Buttons type into the shell on ${place}; all but cd here ask first`).child(place)))
           .when(here.length > 0, (el) => el.child(button(here[0], "git")))
-          .children(git.map((b, i) => button(b, i === 0 ? "main" : "git")))))
-        .when(Boolean(status), (el) => el.child(strip(pr, status)))
+          .children(own.map((b, i) => button(b, i === 0 ? "main" : "git")))))
+        .when(Boolean(status), (el) => el.child(strip(pr, status, "actions-pr")))
         .when(Boolean(place && idle), (el) => el.child(div().flex_none().text_color(t.dim).child(idle))),
+      ...others.map((o) => h_flex().id(`actions-other-${o.number}`).h(28).flex_none().gap(6).items_center().overflow_hidden()
+        .when(git.some((b) => b.id === `update:${o.number}`), (el) => el.child(button(git.find((b) => b.id === `update:${o.number}`), "git")))
+        .child(strip(o, prStatus(o), `actions-pr-${o.number}`))),
       scripts.length > 0 && h_flex().id("actions-scripts").h(22).flex_none().gap(5).items_center().overflow_x_scrollbar().children(scripts.map((b) => button(b, "script"))),
       this.error && note(this.error, t.ansi1),
       !place && idle && note(idle),

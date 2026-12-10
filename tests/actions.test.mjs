@@ -284,6 +284,8 @@ test("barHeight: the block as tall as its rows", () => {
   assert.equal(barHeight({ top: true, scripts: true, notes: 1 }), 96);
   assert.equal(barHeight({ top: false, scripts: false, notes: 1 }), 34);
   assert.equal(barHeight({ top: false, scripts: false }), 36);
+  assert.equal(barHeight({ top: true, scripts: true, prs: 2 }), 138);
+  assert.equal(barHeight({ top: false, scripts: false, prs: 1 }), 42);
 });
 
 test("prFacts: the checks, the review and the size of an open PR", () => {

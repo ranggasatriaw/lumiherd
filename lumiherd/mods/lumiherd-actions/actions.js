@@ -51,10 +51,11 @@ export function worksIn(cwd, said, linked) {
   return said && linked ? said : cwd;
 }
 
-// The block's height for what it shows: the git row (28px buttons), the scripts'
-// row (22px), a line of text (20px) each, 6px between and around, its 1px border.
-export function barHeight({ top, scripts, notes = 0 }) {
-  const rows = [...(top ? [28] : []), ...(scripts ? [22] : []), ...Array(notes).fill(20)];
+// The block's height for what it shows: the git row (28px buttons), a row for
+// each other PR (28px), the scripts' row (22px), a line of text (20px) each, 6px
+// between and around, its 1px border.
+export function barHeight({ top, scripts, notes = 0, prs = 0 }) {
+  const rows = [...(top ? [28] : []), ...Array(prs).fill(28), ...(scripts ? [22] : []), ...Array(notes).fill(20)];
   if (!rows.length) rows.push(22);
   return rows.reduce((s, r) => s + r, 0) + 6 * (rows.length + 1) + 2;
 }
