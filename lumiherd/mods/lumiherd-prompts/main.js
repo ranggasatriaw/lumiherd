@@ -9,7 +9,11 @@
 // to read the whole prompt and the reply (Markdown) here; Esc closes it.
 // The header picks Prompts or Files: every file the agent changed (its file-editing
 // calls, once each, newest first; files.js), with its folder and how long
-// ago; a click (or Enter) opens the prompt that last changed it.
+// ago; a click (or Enter) opens the prompt that last changed it. Or Links: every
+// link the agent gave (in its words, or a page on its machine, a pull request or
+// something on claude.ai in what its tools said; links.js), once each, newest
+// first; a click (or Enter) opens it in the browser. A page on another machine
+// (localhost there) can't be opened from here: its row says where it is.
 // Claude Code agents only: claude-info.py (Lumiherd's sidebar runs it; on its own, this
 // mod's copy) says which conversation runs in each terminal, from Claude Code's own
 // session files (~/.cache/lumiherd/agents/<terminal>.json); prompts.py reads it.
@@ -19,6 +23,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle } from "gpui-base";
 import { theme, exec, home, appHome, focused, agents, panes, readTextFile, hc, shared } from "herdr";
 import { filesOf, ago } from "./files.js";
+import { linksOf } from "./links.js";
 
 // Python 3 runs as "python3", else "python" (as on Windows): found once.
 let PY = null;
@@ -85,8 +90,9 @@ export default class Prompts extends View {
     this.prompts = [];
     this.open = null; // the index read in full
     this.at = 0; // the keyboard's row (newest first)
-    this.view = "prompts"; // or "files"
+    this.view = "prompts"; // or "files", "links"
     this.fileAt = 0; // the keyboard's row in Files
+    this.linkAt = 0; // and in Links
     this.scroll = ScrollHandle.new(); // the cards', to bring a file's prompt into view
     this.note = "Open an agent to see its prompts";
     this.follow(cx);
@@ -97,7 +103,7 @@ export default class Prompts extends View {
   follow(cx) {
     const f = focused();
     const here = f?.agent ?? (f?.terminal && agents().some((a) => a.address === f.terminal) ? f.terminal : null);
-    if (here && here !== this.agent) { this.agent = here; this.transcript = null; this.size = null; this.open = null; this.at = 0; this.view = "prompts"; this.fileAt = 0; this.shown = SHOWN; this.prompts = []; cx.notify(); }
+    if (here && here !== this.agent) { this.agent = here; this.transcript = null; this.size = null; this.open = null; this.at = 0; this.view = "prompts"; this.fileAt = 0; this.linkAt = 0; this.shown = SHOWN; this.prompts = []; cx.notify(); }
     if (!this.agent || this.busy) return;
     this.busy = true;
     cx.spawn(async (cx) => {
@@ -202,6 +208,7 @@ export default class Prompts extends View {
               .children(p.edits.map((x) => div().truncate().text_color(t.muted).child(x.replace(home(), "~")))))))));
     };
     const files = filesOf(all, home());
+    const links = linksOf(all);
     // A file: its prompt's card, drawn and open.
     const openFile = (f, cx) => {
       this.view = "prompts";
@@ -217,6 +224,22 @@ export default class Prompts extends View {
       .child(div().flex_none().max_w(220).truncate().text_size(12.5).text_color(t.foreground).child(f.name))
       .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(f.folder))
       .child(div().flex_none().text_size(11).text_color(t.dim).child(ago(f.at)));
+    // A page on the agent's machine is only there when that's another machine.
+    const machine = this.agent?.includes("/") ? this.agent.split("/")[0] : null;
+    const KIND = { pr: "PR", issue: "Issue", artifact: "Claude", local: "Local", web: "Web" };
+    const openLink = (l, cx) => { if (!(machine && l.kind === "local")) cx.open_url(l.url); };
+    const linkRow = (l, i) => {
+      const away = machine && l.kind === "local";
+      return h_flex().id(`link-${i}`).h(30).px(10).gap(8).items_center().rounded(7)
+        .when(!away, (el) => el.cursor_pointer().hover((x) => x.bg(t.hover)))
+        .when(this.linkAt === i, (el) => el.bg(t.raised))
+        .tooltip(away ? `${l.url}\nA page on ${machine}: open it there` : l.url)
+        .on_click((_e, cx) => { this.linkAt = i; openLink(l, cx); cx.notify(); })
+        .child(div().flex_none().w(40).text_size(10.5).text_color(l.kind === "web" ? t.dim : t.accent).child(KIND[l.kind]))
+        .child(div().flex_none().max_w(220).truncate().text_size(12.5).text_color(away ? t.muted : t.foreground).child(l.title))
+        .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(away ? `on ${machine} · ${l.where}` : l.where))
+        .child(div().flex_none().text_size(11).text_color(t.dim).child(ago(l.at)));
+    };
     const pick = (id, label, n) => h_flex().id(`timeline-view-${id}`).h(18).px(6).flex_none().items_center().rounded(4).cursor_pointer()
       .text_color(this.view === id ? t.foreground : t.dim).when(this.view === id, (el) => el.bg(t.raised))
       .hover((s) => s.text_color(t.foreground))
@@ -234,6 +257,15 @@ export default class Prompts extends View {
           cx.notify();
           return;
         }
+        if (this.view === "links") {
+          if (!links.length) return;
+          if (e.key === "down") this.linkAt = Math.min(links.length - 1, this.linkAt + 1);
+          else if (e.key === "up") this.linkAt = Math.max(0, this.linkAt - 1);
+          else if (e.key === "enter" && links[this.linkAt]) return openLink(links[this.linkAt], cx);
+          else return;
+          cx.notify();
+          return;
+        }
         if (!list.length) return;
         if (e.key === "down") this.at = Math.min(list.length - 1, this.at + 1);
         else if (e.key === "up") this.at = Math.max(0, this.at - 1);
@@ -245,7 +277,7 @@ export default class Prompts extends View {
       })
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(h_flex().flex_none().gap(1).p(1).rounded(5).border_1().border_color(t.border).text_size(11)
-          .child(pick("prompts", "Prompts", all.length)).child(pick("files", "Files", files.length)))
+          .child(pick("prompts", "Prompts", all.length)).child(pick("files", "Files", files.length)).child(pick("links", "Links", links.length)))
         .child(div().flex_1().min_w(0).truncate().text_right().text_size(12).text_color(t.dim).child(this.name()))
         // As the CLI words them: ↓ what it wrote this session, and the context it holds now.
         .when(list.length > 0, (el) => el.child(div().flex_none().text_size(12).text_color(t.dim)
@@ -256,6 +288,9 @@ export default class Prompts extends View {
       .when(!shared("lumiherd.private") && this.view === "files", (el) => el.child(v_flex().id("files-scroll").flex_1().min_h(0).overflow_y_scrollbar().px(8).pt(6).pb(8)
         .when(!files.length && !this.note, (el) => el.child(div().px(6).py(4).text_size(12).text_color(t.dim).child("No files changed yet")))
         .children(files.map(fileRow))))
+      .when(!shared("lumiherd.private") && this.view === "links", (el) => el.child(v_flex().id("links-scroll").flex_1().min_h(0).overflow_y_scrollbar().px(8).pt(6).pb(8)
+        .when(!links.length && !this.note, (el) => el.child(div().px(6).py(4).text_size(12).text_color(t.dim).child("No links yet")))
+        .children(links.map(linkRow))))
       .when(!shared("lumiherd.private") && this.view === "prompts", (el) => el.child(v_flex().id("prompts-scroll").track_scroll(this.scroll).flex_1().min_h(0).overflow_y_scrollbar().pl(8).pr(8).pt(6).pb(8)
         .children(list.map(item))
         .when(all.length > list.length, (el) => el.child(div().id("prompts-older").mx(22).my(6).px(10).py(6).rounded(6).cursor_pointer()

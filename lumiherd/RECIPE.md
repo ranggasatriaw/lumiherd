@@ -80,8 +80,10 @@ Left to right. All colours are theme names (`canvas`, `chrome`, `background`,
   first.
 
 **Timeline panel:**
-- A 42px header: "Timeline", an "N prompts" badge, then the agent's name and
-  "↓ 38k · context 418k".
+- A 42px header: a picker, "Prompts 12 · Files 5 · Links 3", then the agent's
+  name and "↓ 38k · context 418k".
+- Files: a row per file the agent changed. Links: a row per link it gave (a dev
+  server's page, a PR, an artifact, a site), with what it is; a click opens it.
 - Prompts newest first on a vertical line, a 10px dot each (filled `working`
   for the turn in progress).
 - Each prompt is a card: number and time, the prompt on one line, then "done

@@ -313,6 +313,7 @@ export function helpTopics(view, t) {
           note("Your prompts in the agent you're in, newest first"),
           line(key("Click"), "Read the whole prompt and the reply"),
           line(key("Files"), "Every file it changed, newest first; click for the prompt"),
+          line(key("Links"), "Every link it gave (a dev server's page, a PR, an artifact), newest first; click to open"),
           line(small("↓ 12k"), "Tokens it wrote, as the CLI counts them"),
           line(small("context"), "What it holds now (header)"),
         ]),

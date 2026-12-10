@@ -4,7 +4,7 @@
 # A folder (Claude Code's for a working directory, ~/.claude/projects/<slug>):
 # its newest conversation. last ("<path>\t<size>", what was read before): when
 # that's still the file and its size, it prints {"same": true} and reads nothing.
-# prints JSON: {prompts: [{at, done, text, also, reply, edits, cmds, tools, tokens}],
+# prints JSON: {prompts: [{at, done, text, also, reply, edits, links, cmds, tools, tokens}],
 # oldest first, context}; context: what the agent holds now (its last reply's input,
 # cached and not: the CLI status line's "context" figure). A prompt is
 # a message you typed (not a tool result, a command's output or a system note),
@@ -14,7 +14,27 @@
 # commands it ran; tools: every tool call; done: when its last step was (the
 # time worked is done - at); tokens: what the agent wrote (output tokens, each
 # message once: its blocks repeat its usage; the largest count is the final one).
-import json, os, sys
+# links: the links it gave, in its own words (any) and in what its tools said
+# (only a page on this machine with its port, a pull request or issue, or something on claude.ai:
+# a tool's output is full of links nobody meant, to docs and registries).
+import json, os, re, sys
+
+URL = re.compile(r"https?://[^\s<>\"'`\\)\]}|]+")
+MEANT = re.compile(r"^https?://(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]):\d+(/|$)|^https://claude\.ai/|^https://github\.com/[^/]+/[^/]+/(pull|issues)/\d+")
+
+
+def links_in(text, meant_only):
+    found = [u.rstrip(".,;:!?*_") for u in URL.findall(text[:200000])]
+    return [u for u in found if not meant_only or MEANT.match(u)]
+
+
+def said_by_tools(content):
+    out = []
+    for b in content if isinstance(content, list) else []:
+        if isinstance(b, dict) and b.get("type") == "tool_result":
+            c = b.get("content")
+            out.append(c if isinstance(c, str) else "\n".join(x.get("text", "") for x in c or [] if isinstance(x, dict)))
+    return "\n".join(out)
 
 SKIP = ("<command-", "<local-command", "<system-reminder", "<task-notification", "<bash-", "Caveat:", "[Request interrupted")
 
@@ -64,7 +84,7 @@ def main():
                 if said and not said.startswith(SKIP) and queued and cur is not None:
                     cur["also"].append({"at": e.get("timestamp"), "text": said})
                 elif said and not said.startswith(SKIP):
-                    cur = {"at": e.get("timestamp"), "done": None, "text": said, "also": [], "reply": "", "edits": [], "cmds": 0, "tools": 0, "tokens": 0, "_tok": {}}
+                    cur = {"at": e.get("timestamp"), "done": None, "text": said, "also": [], "reply": "", "edits": [], "links": [], "cmds": 0, "tools": 0, "tokens": 0, "_tok": {}}
                     out.append(cur)
                 continue
             if cur is None or e.get("isSidechain") or e.get("type") not in ("assistant", "user"):
@@ -72,6 +92,9 @@ def main():
             if e.get("timestamp"):
                 cur["done"] = e["timestamp"]
             if e.get("type") != "assistant":
+                for u in links_in(said_by_tools((e.get("message") or {}).get("content")), True):
+                    if u not in cur["links"] and len(cur["links"]) < 40:
+                        cur["links"].append(u)
                 continue
             m = e.get("message") or {}
             u = m.get("usage") or {}
@@ -84,6 +107,9 @@ def main():
                     continue
                 if b.get("type") == "text" and b.get("text", "").strip():
                     cur["reply"] = b["text"].strip()
+                    for u in links_in(b["text"], False):
+                        if u not in cur["links"] and len(cur["links"]) < 40:
+                            cur["links"].append(u)
                 elif b.get("type") == "tool_use":
                     cur["tools"] += 1
                     i = b.get("input") or {}
