@@ -15,7 +15,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, exec, hc, spaces, terminals, focused, shared } from "herdr";
+import { theme, exec, hc, spaces, terminals, agents, focused, shared } from "herdr";
 import { shellKind, samePath, withCd, gitButtons, prStatus, scriptButtons, makeTargets, defaultBranch, failedChecks, agentButtons } from "./actions.js";
 
 const GITHUB = /^(?:(?:https?|git|ssh):\/\/(?:[^@/]+@)?([^/:]+)(?::[0-9]+)?\/|git@([^:/]+):)(.+?)(?:\.git)?\/?$/;
@@ -55,8 +55,8 @@ export default class Actions extends View {
     const program = shell?.agent ?? shell?.program?.name ?? null;
     const f = focused();
     if (f?.space === space.id && f.terminal && f.terminal !== shell?.address && f.cwd) { this.lastCwd[space.id] = f.cwd; this.lastTerm[space.id] = f.terminal; }
-    const last = terminals().find((x) => x.address === this.lastTerm[space.id]);
-    const agent = last && (last.program?.agent || last.agent) && last.state !== "dead" ? last : null;
+    // agents(), not a terminal's program: that names shells too (zsh), and a prompt typed there would run.
+    const agent = this.lastTerm[space.id] ? agents().find((a) => a.address === this.lastTerm[space.id]) ?? null : null;
     const cwd = this.lastCwd[space.id] ?? null;
     const repo = cwd ? this.repoOf[JSON.stringify([machine, cwd])] : null;
     return { space, machine, folder: repo || space.folder || null, cwd, shell, program, kind: shellKind(program), agent };
@@ -181,19 +181,19 @@ export default class Actions extends View {
   }
 
   // Review comments still to address: the first comment of each unresolved thread
-  // (not outdated) and the body of each review that asks for changes.
+  // (not outdated) and each reviewer's latest review when it asks for changes.
   async readReview(slug, number) {
     const [owner, name] = slug.split("/");
     const query = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){"
       + "reviewThreads(first:50){nodes{isResolved isOutdated path line comments(first:1){nodes{author{login} body}}}} "
-      + "reviews(last:20,states:CHANGES_REQUESTED){nodes{author{login} body}}}}}";
-    const r = await exec("gh", ["api", "graphql", "-f", `query=${query}`, "-F", `o=${owner}`, "-F", `r=${name}`, "-F", `n=${number}`]).catch(() => null);
+      + "latestReviews(first:20){nodes{state author{login} body}}}}}";
+    const r = await exec("gh", ["api", "graphql", "-f", `query=${query}`, "-f", `o=${owner}`, "-f", `r=${name}`, "-F", `n=${number}`]).catch(() => null);
     if (r?.code !== 0) return [];
     try {
       const p = JSON.parse(r.stdout).data.repository.pullRequest;
       const threads = p.reviewThreads.nodes.filter((x) => !x.isResolved && !x.isOutdated && x.comments.nodes[0])
         .map((x) => ({ author: x.comments.nodes[0].author?.login ?? "someone", path: x.path, line: x.line, body: x.comments.nodes[0].body }));
-      const reviews = p.reviews.nodes.filter((x) => x.body?.trim()).map((x) => ({ author: x.author?.login ?? "someone", path: null, line: null, body: x.body }));
+      const reviews = p.latestReviews.nodes.filter((x) => x.state === "CHANGES_REQUESTED" && x.body?.trim()).map((x) => ({ author: x.author?.login ?? "someone", path: null, line: null, body: x.body }));
       return [...reviews, ...threads];
     } catch { return []; }
   }
