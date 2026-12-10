@@ -382,6 +382,7 @@ export function helpTopics(view, t) {
             menuRow(logo("claude"), "Plan the launch", small("~ · 1d")),
             menuRow(logo("claude"), "Speed up search", small("api · 3d")))), [
           line(key("+"), "Past chats: that space's, or all of them on This computer"),
+          line(key("Resume all"), "After a power cut or a crash: a band on top brings every cut-off Claude Code agent back in its terminal"),
         ]),
       topic("Expired cache",
         frame(
