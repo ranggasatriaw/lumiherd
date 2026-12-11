@@ -23,9 +23,24 @@ foreach ($d in @("mods", "layouts", "imul", "brand")) { New-Item -ItemType Direc
 Copy-Item (Join-Path $src "mods\*") (Join-Path $home_ "mods") -Recurse -Force
 Copy-Item (Join-Path $src "layouts\*") (Join-Path $home_ "layouts") -Recurse -Force
 # Imul, Lumi's little robot, as the agents' icon (a helmet colour per agent). Its
-# programs.json goes in only when there is none: one of your own is never replaced.
+# programs.json goes in when there is none; into one already there only the programs
+# it lacks are added: an entry of your own is never replaced.
 Copy-Item (Join-Path $src "imul\*.png") (Join-Path $home_ "imul") -Force
-if (-not (Test-Path (Join-Path $home_ "programs.json"))) { Copy-Item (Join-Path $src "imul\programs.json") (Join-Path $home_ "programs.json") }
+$progs = Join-Path $home_ "programs.json"
+if (-not (Test-Path $progs)) { Copy-Item (Join-Path $src "imul\programs.json") $progs }
+else {
+  try {
+    $mine = Get-Content -Raw $progs | ConvertFrom-Json
+    $ours = Get-Content -Raw (Join-Path $src "imul\programs.json") | ConvertFrom-Json
+    if (-not $mine.programs) { $mine | Add-Member -NotePropertyName programs -NotePropertyValue ([pscustomobject]@{}) }
+    $added = $false
+    foreach ($p in $ours.programs.PSObject.Properties) {
+      if (-not $mine.programs.PSObject.Properties[$p.Name]) { $mine.programs | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value; $added = $true }
+    }
+    # WriteAllText without a BOM: PowerShell 5's Set-Content writes one, which Herdr can't read.
+    if ($added) { [IO.File]::WriteAllText($progs, ($mine | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding $false)) }
+  } catch {}
+}
 # The brand row's picture (Lumi), when you haven't put one of your own.
 if (-not (Test-Path (Join-Path $home_ "brand\lumiherd.png"))) { Copy-Item (Join-Path $src "brand\lumiherd.png") (Join-Path $home_ "brand\lumiherd.png") }
 

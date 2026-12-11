@@ -10,9 +10,26 @@ command -v hc >/dev/null 2>&1 && { hc get lumi-shell >/dev/null 2>&1 \
 rsync -a "$src/mods/" "$home/mods/"
 rsync -a "$src/layouts/" "$home/layouts/"
 # Imul, Lumi's little robot, as the agents' icon (a helmet colour per agent). Its
-# programs.json goes in only when there is none: one of your own is never replaced.
+# programs.json goes in when there is none; into one already there only the programs
+# it lacks are added: an entry of your own is never replaced.
 mkdir -p "$home/imul" && cp "$src"/imul/*.png "$home/imul/"
-[ -e "$home/programs.json" ] || cp "$src/imul/programs.json" "$home/programs.json"
+if [ -e "$home/programs.json" ]; then
+  py=$(command -v python3 || command -v python) && "$py" - "$src/imul/programs.json" "$home/programs.json" <<'PY'
+import json, sys
+ours = json.load(open(sys.argv[1]))["programs"]
+try:
+    mine = json.load(open(sys.argv[2], encoding="utf-8-sig"))
+except Exception:
+    sys.exit()
+progs = mine.setdefault("programs", {})
+new = {k: v for k, v in ours.items() if k not in progs}
+if new:
+    progs.update(new)
+    open(sys.argv[2], "w").write(json.dumps(mine, indent=2) + "\n")
+PY
+else
+  cp "$src/imul/programs.json" "$home/programs.json"
+fi
 # The brand row's picture (Lumi), when you haven't put one of your own.
 mkdir -p "$home/brand" && { [ -e "$home/brand/lumiherd.png" ] || cp "$src/brand/lumiherd.png" "$home/brand/lumiherd.png"; }
 for m in "$src"/mods/*/; do herdr-app check "$home/mods/$(basename "$m")" >/dev/null 2>&1 || echo "check failed: $(basename "$m")"; done

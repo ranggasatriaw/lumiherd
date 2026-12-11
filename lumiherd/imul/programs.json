@@ -1,7 +1,8 @@
 {
   "programs": {
-    "claude": { "icon": "imul/claude.png", "tint": false },
-    "codex": { "icon": "imul/codex.png", "tint": false },
-    "omp": { "name": "omp", "icon": "imul/omp.png", "tint": false, "match": ["omp"] }
+    "claude": {"icon": "imul/claude.png", "tint": false},
+    "codex": {"icon": "imul/codex.png", "tint": false},
+    "omp": {"name": "omp", "icon": "imul/omp.png", "tint": false, "match": ["omp"]},
+    "antigravity": {"icon": "imul/gemini.png", "tint": false, "match": ["agy"]}
   }
 }

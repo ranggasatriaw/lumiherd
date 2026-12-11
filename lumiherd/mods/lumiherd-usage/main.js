@@ -47,7 +47,7 @@ const ROW = 28, LIMIT = 20, TABS = 26, GRAPH = 72;
 // in its helmet colour, with its limits as points left: HP the weekly one, SP (shield)
 // the 5-hour one. A bar of 10 cells; red and blinking at 20 or less; at 0 HP, KO
 // until it respawns (the reset).
-const IMUL = { claude: "imul/claude.png", codex: "imul/codex.png", zai: "imul/omp.png" };
+const IMUL = { claude: "imul/claude.png", codex: "imul/codex.png", gemini: "imul/gemini.png", zai: "imul/omp.png" };
 const MEMBER = 26, STAT = 18;
 const statName = (label) => label.replace(/^7d/, "HP").replace(/^5h/, "SP");
 // The game look's narrow label column: "5h 3p" for "5h 3rd party".
