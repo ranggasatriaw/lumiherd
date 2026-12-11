@@ -1,6 +1,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-// Lumiherd's clone of the shipped workspace-chrome: the footer also has Lumiherd help & options.
+// Lumiherd's clone of the shipped workspace-chrome: the brand row also has privacy, search and
+// Lumiherd help & options (the ? button); the footer has Settings and Add machine.
 import { theme, run, props, window, shared, setShared, updates, layout, openOverlay, exec, appHome } from "herdr";
 // Whether a file is there: `test -f`, or on Windows (no `test`) PowerShell's Test-Path.
 const isFile = (path) => (window()?.platform === "windows"
@@ -38,9 +39,9 @@ export default class WorkspaceChrome extends View {
     isFile(`${appHome()}/${BRAND}`).then((yes) => { this.brand = yes ? BRAND : null; cx.notify(); });
   }
 
-  button(id, label, action) {
+  button(id, label, action, tip) {
     const t = theme();
-    return div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
+    return div().id(id).when(Boolean(tip), (el) => el.tooltip(tip)).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(action).child(label);
   }
   render() {
@@ -54,8 +55,6 @@ export default class WorkspaceChrome extends View {
       return v_flex().size_full().bg(t.chrome).border_t(1).border_color(t.border).px(8).pt(4).pb(8).text_size(13)
         .child(row("settings", "settings", "Settings", false, () => run("app.settings"))
           .when(Boolean(updates().app.ready), el => el.child(div().size(6).rounded_full().bg(t.accent))))
-        // The Spaces list's help and options (lumiherd-options): Herdr's Settings has no room for a mod's.
-        .child(row("lumiherd-options", "panel-left", "Lumiherd help & options", false, () => openOverlay({ mod: "lumiherd-options", kind: "dialog", width: 740, height: 600 })))
         .child(row("machine", "plus", "Add machine", true, () => run("mod.open", { name: "machine-add" })));
     }
     return h_flex().size_full().bg(t.chrome).pl(collapsed ? 6 : 14).pr(10).gap(4).items_center().text_size(13.5)
@@ -65,6 +64,9 @@ export default class WorkspaceChrome extends View {
       .when(!collapsed, el => el.child(this.button("privacy", svg(`mods/lumiherd-footer/${shared("lumiherd.private") ? "eye-off" : "eye"}.svg`).size(15)
         .when(Boolean(shared("lumiherd.private")), (x) => x.text_color(theme().ansi3)), () => setShared("lumiherd.private", !shared("lumiherd.private")))))
       .when(!collapsed, el => el.child(this.button("search", svg("mods/lumiherd-footer/search.svg").size(15), () => run("mod.open", { name: "picker" }))))
+      // Lumiherd's help and options (lumiherd-options): Herdr's Settings has no room for a mod's.
+      .when(!collapsed, el => el.child(this.button("lumiherd-options", svg("mods/lumiherd-footer/circle-help.svg").size(15),
+        () => openOverlay({ mod: "lumiherd-options", kind: "dialog", width: 740, height: 600 }), "Lumiherd help & options")))
       // On the macOS rail the traffic lights fill the row; the agents list's » unfolds it.
       .when(!(collapsed && window()?.platform === "macos"), el => el.child(this.button("sidebar-toggle", svg("mods/lumiherd-footer/sidebar.svg").size(15), toggleSidebar)));
   }
