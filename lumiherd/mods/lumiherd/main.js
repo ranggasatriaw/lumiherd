@@ -158,6 +158,17 @@ const MARKED = `{ for d in "$@"; do case "$d" in "~") d=$HOME ;; "~/"*) d="$HOME
 // a screen share what you work on are swapped for steady aliases ("Proyek KQ", "Agen
 // MB"), what agents do for dots. The same name always gets the same alias.
 const isPrivate = () => Boolean(shared("lumiherd.private"));
+
+// roundup-preview's floating window (its open-file.js: FLOAT and floatSpec), which a mod
+// can't import: its record goes in first, so the window's copy finds the file it shows.
+const FLOAT = "roundup-preview.float";
+function showPicture(file, on) {
+  const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  setShared(FLOAT, { file, on, token });
+  const id = openOverlay({ kind: "window", key: "roundup-preview", mod: "roundup-preview", width: 0.6, height: 0.75, props: { file, on, float: token } });
+  const f = shared(FLOAT);
+  setShared(FLOAT, { ...(f?.token === token ? f : {}), file, on, token, id });
+}
 function alias(text, kind) {
   let h = 0;
   for (const c of String(text ?? "")) h = (h * 31 + c.codePointAt(0)) >>> 0;
@@ -424,6 +435,9 @@ export default class Spaces extends View {
     this.models = {};
     // Branch PR's panel (the layout's "prs"), where a PR chip leads when it is installed.
     readTextFile(`${appHome()}/mods/branch-pr/mod.json`).then((t) => { this.hasPrPanel = t != null; }).catch(() => {});
+    // roundup-preview's floating window, where a picture chip opens what an agent sent.
+    readTextFile(`${appHome()}/mods/roundup-preview/mod.json`).then((t) => { this.hasPreview = t != null; }).catch(() => {});
+    this.imageTurn = {}; // agent -> which of its pictures a click shows next
     this.serverEffort = {};
     this.serversUp = {}; // port -> pid of a local model server running
     this.hoverServer = null; // the server chip under the pointer: it reads "Stop …"
@@ -1096,6 +1110,40 @@ export default class Spaces extends View {
         .child(chevron()));
   }
 
+  // The pictures a Claude Code agent sent you (SendUserFile) since your last prompt
+  // (claude-info.py): Claude Code only names them in the terminal. A click goes to the
+  // agent and opens the Timeline's Pictures (lumiherd-prompts, through shared
+  // "lumiherd.timeline"); an agent on another computer, which the Timeline doesn't
+  // follow, or with the Timeline off: one in roundup-preview's floating window, there,
+  // and again, the next.
+  imagesChip(a, p, t) {
+    const list = this.info[a.address]?.images;
+    if (!this.hasPreview || !list?.length) return null;
+    const on = a.address.includes("/") ? a.address.split("/")[0] : null;
+    const timeline = !on && this.frame.options.timeline !== false;
+    const name = (f) => f.split(/[\\/]/).pop();
+    const how = timeline ? "a click shows them in the Timeline" : `a click shows ${list.length > 1 ? "them one by one" : "it"}`;
+    const tip = isPrivate() ? `${plural(list.length, "picture")} it sent you: ${how}` : `It sent you ${list.map((x) => name(x.path)).join(", ")}: ${how}`;
+    return h_flex().id(`images-${a.address}`).flex_none().h(16).px(4).gap(3).items_center().rounded(4).cursor_pointer()
+      .text_size(10.5).text_color(t.foreground).bg(t.raised).hover((x) => x.bg(t.hover))
+      .tooltip(tip)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        if (timeline) {
+          run("pane.focus", { pane: p.pane });
+          setShared("lumiherd.timeline", { agent: a.address, view: "pictures", at: Date.now() });
+          run("layout.select", { stack: "panel-body", child: "prompts" });
+          return run("layout.show", { id: "panel" });
+        }
+        const k = (this.imageTurn[a.address] ?? 0) % list.length;
+        this.imageTurn[a.address] = k + 1;
+        showPicture(list[k].path, on);
+      })
+      .child(svg("mods/lumiherd/image.svg").size(10).flex_none())
+      .when(list.length > 1, (el) => el.child(String(list.length)));
+  }
+
   // An agent row's details and its subagents chip. `withChip` false: the row
   // shows the chip elsewhere (expanded, at its end).
   // What goes at the end of an agent row: its link chip when it also works on
@@ -1104,6 +1152,7 @@ export default class Spaces extends View {
   endChips(a, p, t) {
     const to = this.sshedTo(p.terminal, "self");
     const els = [
+      a && this.imagesChip(a, p, t),
       to && linkChip(t, `ssh-${p.terminal}`, { dir: "out", icon: a ? BOT : CPU, color: this.linkColor(p.terminal), to }),
       a && this.subCount(a) > 0 && this.subsChip(a, p, t),
     ].filter(Boolean);

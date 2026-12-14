@@ -10,8 +10,9 @@
 #                                   Code compacts at), when the prompt cache runs out,
 #                                   when it last replied, ultracode, the folder
 #                                   it works in now (a worktree it entered: its
-#                                   process stays where it started), and your last
-#                                   prompt to it and when
+#                                   process stays where it started), your last
+#                                   prompt to it and when, and the pictures it sent
+#                                   you (SendUserFile) since that prompt
 #   ~/.claude/settings.json         autoCompactWindow, when set: that window (400k
 #                                   otherwise)
 # Writes ~/.cache/lumiherd/agents/<terminal>.json for each (only when it changed) and
@@ -196,6 +197,7 @@ def read(path):
     reply = request = prompt = None
     ultra = None
     cwd = None
+    images = []
     for raw in reversed(lines):
         if reply and request and prompt and ultra is not None and cwd is not None:
             break
@@ -222,6 +224,17 @@ def read(path):
                 hit = re.findall(r"Ultracode o(n|ff)", text)
                 if hit:
                     ultra = hit[-1] == "n"
+        if prompt is None and b'"isImage":true' in raw and b'"toolUseResult"' in raw:
+            # Read newest first, so until the prompt is reached these came after it.
+            try:
+                j = json.loads(raw)
+            except Exception:
+                j = {}
+            r = j.get("toolUseResult") if not j.get("isSidechain") else None
+            files = r.get("attachments") if isinstance(r, dict) else None
+            for f in reversed(files if isinstance(files, list) else []):
+                if isinstance(f, dict) and f.get("isImage") and isinstance(f.get("path"), str) and len(images) < 8:
+                    images.append({"path": f["path"], "at": seconds(j.get("timestamp") or "")})
         if prompt is None and b'"type":"user"' in raw:
             try:
                 j = json.loads(raw)
@@ -240,7 +253,7 @@ def read(path):
             elif j.get("type") == "api-request" and request is None and j.get("querySource", "repl_main_thread") == "repl_main_thread":
                 request = j
     info = {"model": None, "id": None, "effort": None, "ultracode": bool(ultra), "lastAt": None, "context": None, "cacheUntil": None, "transcript": path, "cwd": cwd,
-            "prompt": prompt[0] if prompt else None, "promptAt": prompt[1] if prompt else None}
+            "prompt": prompt[0] if prompt else None, "promptAt": prompt[1] if prompt else None, "images": images}
     params = (request or {}).get("params") or {}
     mid = params.get("model") or ((reply or {}).get("message") or {}).get("model")
     info["id"] = mid

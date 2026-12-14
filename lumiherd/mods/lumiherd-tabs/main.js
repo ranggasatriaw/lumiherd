@@ -99,11 +99,12 @@ export default class Tabs extends View {
     if (!tasksOn && panel && !panel.hidden && body?.active === "tasks") run("layout.hide", { id: "panel" });
     const timelineOn = (shared("sidebar.options") ?? {}).timeline !== false;
     if (!timelineOn && panel && !panel.hidden && body?.active === "prompts") run("layout.hide", { id: "panel" });
-    // The Timeline opens only from its button: anything else that turns the panel
-    // to it (as happened when switching agents) is undone, back to what showed.
+    // The Timeline opens only from its button, or the sidebar's picture chip (shared
+    // "lumiherd.timeline"): anything else that turns the panel to it (as happened when
+    // switching agents) is undone, back to what showed.
     const showing = panel && !panel.hidden ? body?.active ?? null : null;
     if (this.shown === undefined) this.shown = showing;
-    else if (showing === "prompts" && this.shown !== "prompts" && Date.now() - this.timelineAt > 2000) {
+    else if (showing === "prompts" && this.shown !== "prompts" && Date.now() - Math.max(this.timelineAt, shared("lumiherd.timeline")?.at ?? 0) > 2000) {
       if (this.shown) run("layout.select", { stack: "panel-body", child: this.shown });
       else run("layout.hide", { id: "panel" });
     } else this.shown = showing;
