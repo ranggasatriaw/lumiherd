@@ -12,17 +12,22 @@
 // ago; a click (or Enter) opens the prompt that last changed it. Or Links: every
 // link the agent gave (in its words, or a pull request or something on claude.ai
 // in what its tools said; links.js), once each, newest first; a click (or Enter)
-// opens it in the browser. Not pages on its own machine (localhost).
+// opens it in the browser. Not pages on its own machine (localhost). Or Pictures:
+// every picture the agent sent you (SendUserFile; pictures.js), newest first, as a
+// thumbnail (stage.py copies it into the Herdr home, where image() reads); a click
+// (or Enter) shows it in roundup-preview's floating window. The sidebar's picture
+// chip opens this view for its agent (shared "lumiherd.timeline": {agent, view, at}).
 // Claude Code agents only: claude-info.py (Lumiherd's sidebar runs it; on its own, this
 // mod's copy) says which conversation runs in each terminal, from Claude Code's own
 // session files (~/.cache/lumiherd/agents/<terminal>.json); prompts.py reads it.
 // Followed: the agent you're in, else the last one you were in.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle } from "gpui-base";
-import { theme, exec, home, appHome, focused, agents, panes, readTextFile, hc, shared } from "herdr";
+import { theme, exec, home, appHome, focused, agents, panes, readTextFile, hc, shared, setShared, openOverlay } from "herdr";
 import { filesOf, ago } from "./files.js";
 import { linksOf } from "./links.js";
+import { picturesOf } from "./pictures.js";
 
 // Python 3 runs as "python3", else "python" (as on Windows): found once.
 let PY = null;
@@ -33,6 +38,18 @@ const python = (args) => (PY ??= exec("python3", ["-c", "1"]).then((r) => (r?.co
 // ("interrupted"); older ones come in with "Show older".
 const SHOWN = 100;
 const READER = () => `${appHome()}/mods/lumiherd-prompts/prompts.py`;
+const THUMBS = "data/lumiherd-prompts";
+
+// roundup-preview's floating window (its open-file.js: FLOAT and floatSpec), which a mod
+// can't import: its record goes in first, so the window's copy finds the file it shows.
+const FLOAT = "roundup-preview.float";
+function showPicture(file) {
+  const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  setShared(FLOAT, { file, on: null, token });
+  const id = openOverlay({ kind: "window", key: "roundup-preview", mod: "roundup-preview", width: 0.6, height: 0.75, props: { file, on: null, float: token } });
+  const f = shared(FLOAT);
+  setShared(FLOAT, { ...(f?.token === token ? f : {}), file, on: null, token, id });
+}
 const pad = (n) => String(n).padStart(2, "0");
 
 // "15:30" today, "yesterday 9:00", "mon 15:30", else the date.
@@ -89,9 +106,12 @@ export default class Prompts extends View {
     this.prompts = [];
     this.open = null; // the index read in full
     this.at = 0; // the keyboard's row (newest first)
-    this.view = "prompts"; // or "files", "links"
+    this.view = "prompts"; // or "files", "links", "pictures"
     this.fileAt = 0; // the keyboard's row in Files
     this.linkAt = 0; // and in Links
+    this.picAt = 0; // and in Pictures
+    this.thumbs = {}; // picture path -> its copy in THUMBS (null: unreadable)
+    this.asked = shared("lumiherd.timeline")?.at ?? 0; // the sidebar's last request, handled
     this.scroll = ScrollHandle.new(); // the cards', to bring a file's prompt into view
     this.note = "Open an agent to see its prompts";
     this.follow(cx);
@@ -102,7 +122,12 @@ export default class Prompts extends View {
   follow(cx) {
     const f = focused();
     const here = f?.agent ?? (f?.terminal && agents().some((a) => a.address === f.terminal) ? f.terminal : null);
-    if (here && here !== this.agent) { this.agent = here; this.transcript = null; this.size = null; this.open = null; this.at = 0; this.view = "prompts"; this.fileAt = 0; this.linkAt = 0; this.shown = SHOWN; this.prompts = []; cx.notify(); }
+    if (here && here !== this.agent) { this.agent = here; this.transcript = null; this.size = null; this.open = null; this.at = 0; this.view = "prompts"; this.fileAt = 0; this.linkAt = 0; this.picAt = 0; this.shown = SHOWN; this.prompts = []; cx.notify(); }
+    const ask = shared("lumiherd.timeline");
+    if (ask?.at > this.asked) {
+      this.asked = ask.at;
+      if (ask.agent === this.agent && ask.view) { this.view = ask.view; this.picAt = 0; cx.notify(); }
+    }
     if (!this.agent || this.busy) return;
     this.busy = true;
     cx.spawn(async (cx) => {
@@ -135,11 +160,20 @@ export default class Prompts extends View {
         this.size = got.size ?? null;
         this.note = this.prompts.length ? "" : "No prompts yet";
         if (this.at >= this.prompts.length) this.at = 0;
+        await this.stage();
         cx.notify();
       } finally {
         this.busy = false;
       }
     });
+  }
+
+  // Copies of the pictures not copied yet, for their thumbnails.
+  async stage() {
+    const want = picturesOf(this.prompts, null).map((x) => x.path).filter((p) => !(p in this.thumbs)).slice(0, 40);
+    if (!want.length) return;
+    const r = await python(["-I", `${appHome()}/mods/lumiherd-prompts/stage.py`, `${appHome()}/${THUMBS}`, ...want]).catch(() => null);
+    try { Object.assign(this.thumbs, JSON.parse(r?.stdout ?? "")); } catch {}
   }
 
   // The working agent's own counter, from the bottom of its screen: Claude Code's
@@ -232,6 +266,18 @@ export default class Prompts extends View {
       .child(div().flex_none().max_w(220).truncate().text_size(12.5).text_color(t.foreground).child(l.title))
       .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(l.where))
       .child(div().flex_none().text_size(11).text_color(t.dim).child(ago(l.at)));
+    const pictures = picturesOf(all, home());
+    const openPicture = (x, cx) => { showPicture(x.path); cx.notify(); };
+    const pictureRow = (x, i) => h_flex().id(`picture-${i}`).h(56).px(10).gap(10).items_center().rounded(7).cursor_pointer()
+      .when(this.picAt === i, (el) => el.bg(t.raised)).hover((s) => s.bg(t.hover)).tooltip(x.path)
+      .on_click((_e, cx) => { this.picAt = i; openPicture(x, cx); })
+      .child(div().w(64).h(44).flex_none().rounded(4).overflow_hidden().bg(t.raised).flex().items_center().justify_center()
+        .when(Boolean(this.thumbs[x.path]), (el) => el.child(image(`${THUMBS}/${this.thumbs[x.path]}`).w(64).h(44)))
+        .when(!this.thumbs[x.path], (el) => el.child(svg("mods/lumiherd-prompts/image.svg").size(16).text_color(t.dim))))
+      .child(v_flex().flex_1().min_w(0).gap(2)
+        .child(div().truncate().text_size(12.5).text_color(t.foreground).child(x.name))
+        .child(div().truncate().text_size(11).text_color(t.dim).child(x.folder)))
+      .child(div().flex_none().text_size(11).text_color(t.dim).child(ago(x.at)));
     const pick = (id, label, n) => h_flex().id(`timeline-view-${id}`).h(18).px(6).flex_none().items_center().rounded(4).cursor_pointer()
       .text_color(this.view === id ? t.foreground : t.dim).when(this.view === id, (el) => el.bg(t.raised))
       .hover((s) => s.text_color(t.foreground))
@@ -245,6 +291,15 @@ export default class Prompts extends View {
           if (e.key === "down") this.fileAt = Math.min(files.length - 1, this.fileAt + 1);
           else if (e.key === "up") this.fileAt = Math.max(0, this.fileAt - 1);
           else if (e.key === "enter" && files[this.fileAt]) return openFile(files[this.fileAt], cx);
+          else return;
+          cx.notify();
+          return;
+        }
+        if (this.view === "pictures") {
+          if (!pictures.length) return;
+          if (e.key === "down") this.picAt = Math.min(pictures.length - 1, this.picAt + 1);
+          else if (e.key === "up") this.picAt = Math.max(0, this.picAt - 1);
+          else if (e.key === "enter" && pictures[this.picAt]) return openPicture(pictures[this.picAt], cx);
           else return;
           cx.notify();
           return;
@@ -269,7 +324,7 @@ export default class Prompts extends View {
       })
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(h_flex().flex_none().gap(1).p(1).rounded(5).border_1().border_color(t.border).text_size(11)
-          .child(pick("prompts", "Prompts", all.length)).child(pick("files", "Files", files.length)).child(pick("links", "Links", links.length)))
+          .child(pick("prompts", "Prompts", all.length)).child(pick("files", "Files", files.length)).child(pick("links", "Links", links.length)).child(pick("pictures", "Pictures", pictures.length)))
         .child(div().flex_1().min_w(0).truncate().text_right().text_size(12).text_color(t.dim).child(this.name()))
         // As the CLI words them: ↓ what it wrote this session, and the context it holds now.
         .when(list.length > 0, (el) => el.child(div().flex_none().text_size(12).text_color(t.dim)
@@ -283,6 +338,9 @@ export default class Prompts extends View {
       .when(!shared("lumiherd.private") && this.view === "links", (el) => el.child(v_flex().id("links-scroll").flex_1().min_h(0).overflow_y_scrollbar().px(8).pt(6).pb(8)
         .when(!links.length && !this.note, (el) => el.child(div().px(6).py(4).text_size(12).text_color(t.dim).child("No links yet")))
         .children(links.map(linkRow))))
+      .when(!shared("lumiherd.private") && this.view === "pictures", (el) => el.child(v_flex().id("pictures-scroll").flex_1().min_h(0).overflow_y_scrollbar().px(8).pt(6).pb(8)
+        .when(!pictures.length && !this.note, (el) => el.child(div().px(6).py(4).text_size(12).text_color(t.dim).child("No pictures yet")))
+        .children(pictures.map(pictureRow))))
       .when(!shared("lumiherd.private") && this.view === "prompts", (el) => el.child(v_flex().id("prompts-scroll").track_scroll(this.scroll).flex_1().min_h(0).overflow_y_scrollbar().pl(8).pr(8).pt(6).pb(8)
         .children(list.map(item))
         .when(all.length > list.length, (el) => el.child(div().id("prompts-older").mx(22).my(6).px(10).py(6).rounded(6).cursor_pointer()

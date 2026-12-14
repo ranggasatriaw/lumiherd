@@ -1111,21 +1111,31 @@ export default class Spaces extends View {
   }
 
   // The pictures a Claude Code agent sent you (SendUserFile) since your last prompt
-  // (claude-info.py): Claude Code only names them in the terminal. A click shows one
-  // in roundup-preview's floating window, on the agent's computer; again, the next.
-  imagesChip(a, t) {
+  // (claude-info.py): Claude Code only names them in the terminal. A click goes to the
+  // agent and opens the Timeline's Pictures (lumiherd-prompts, through shared
+  // "lumiherd.timeline"); an agent on another computer, which the Timeline doesn't
+  // follow, or with the Timeline off: one in roundup-preview's floating window, there,
+  // and again, the next.
+  imagesChip(a, p, t) {
     const list = this.info[a.address]?.images;
     if (!this.hasPreview || !list?.length) return null;
     const on = a.address.includes("/") ? a.address.split("/")[0] : null;
+    const timeline = !on && this.frame.options.timeline !== false;
     const name = (f) => f.split(/[\\/]/).pop();
-    const tip = isPrivate() ? `${plural(list.length, "picture")} it sent you: a click shows one`
-      : `It sent you ${list.map((x) => name(x.path)).join(", ")}: a click shows ${list.length > 1 ? "them one by one" : "it"}`;
+    const how = timeline ? "a click shows them in the Timeline" : `a click shows ${list.length > 1 ? "them one by one" : "it"}`;
+    const tip = isPrivate() ? `${plural(list.length, "picture")} it sent you: ${how}` : `It sent you ${list.map((x) => name(x.path)).join(", ")}: ${how}`;
     return h_flex().id(`images-${a.address}`).flex_none().h(16).px(4).gap(3).items_center().rounded(4).cursor_pointer()
       .text_size(10.5).text_color(t.foreground).bg(t.raised).hover((x) => x.bg(t.hover))
       .tooltip(tip)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => {
         cx.stop_propagation();
+        if (timeline) {
+          run("pane.focus", { pane: p.pane });
+          setShared("lumiherd.timeline", { agent: a.address, view: "pictures", at: Date.now() });
+          run("layout.select", { stack: "panel-body", child: "prompts" });
+          return run("layout.show", { id: "panel" });
+        }
         const k = (this.imageTurn[a.address] ?? 0) % list.length;
         this.imageTurn[a.address] = k + 1;
         showPicture(list[k].path, on);
@@ -1142,7 +1152,7 @@ export default class Spaces extends View {
   endChips(a, p, t) {
     const to = this.sshedTo(p.terminal, "self");
     const els = [
-      a && this.imagesChip(a, t),
+      a && this.imagesChip(a, p, t),
       to && linkChip(t, `ssh-${p.terminal}`, { dir: "out", icon: a ? BOT : CPU, color: this.linkColor(p.terminal), to }),
       a && this.subCount(a) > 0 && this.subsChip(a, p, t),
     ].filter(Boolean);
