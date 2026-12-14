@@ -13,8 +13,9 @@
 // link the agent gave (in its words, or a pull request or something on claude.ai
 // in what its tools said; links.js), once each, newest first; a click (or Enter)
 // opens it in the browser. Not pages on its own machine (localhost). Or Pictures:
-// every picture the agent sent you (SendUserFile; pictures.js), newest first, as a
-// thumbnail (stage.py copies it into the Herdr home, where image() reads); a click
+// every picture the agent sent you (SendUserFile; pictures.js), newest first (60 at a
+// time, "Show older" for more), as a thumbnail (stage.py makes a small copy in the
+// Herdr home, where image() reads); a click
 // (or Enter) shows it in roundup-preview's floating window. The sidebar's picture
 // chip opens this view for its agent (shared "lumiherd.timeline": {agent, view, at}).
 // Claude Code agents only: claude-info.py (Lumiherd's sidebar runs it; on its own, this
@@ -37,6 +38,8 @@ const python = (args) => (PY ??= exec("python3", ["-c", "1"]).then((r) => (r?.co
 // Cards drawn at once: a session with hundreds of prompts can't be drawn in one go
 // ("interrupted"); older ones come in with "Show older".
 const SHOWN = 100;
+// The same for pictures, each with a thumbnail to make.
+const PICTURES = 60;
 const READER = () => `${appHome()}/mods/lumiherd-prompts/prompts.py`;
 const THUMBS = "data/lumiherd-prompts";
 
@@ -110,6 +113,7 @@ export default class Prompts extends View {
     this.fileAt = 0; // the keyboard's row in Files
     this.linkAt = 0; // and in Links
     this.picAt = 0; // and in Pictures
+    this.picShown = PICTURES;
     this.thumbs = {}; // picture path -> its copy in THUMBS (null: unreadable)
     this.asked = shared("lumiherd.timeline")?.at ?? 0; // the sidebar's last request, handled
     this.scroll = ScrollHandle.new(); // the cards', to bring a file's prompt into view
@@ -122,7 +126,7 @@ export default class Prompts extends View {
   follow(cx) {
     const f = focused();
     const here = f?.agent ?? (f?.terminal && agents().some((a) => a.address === f.terminal) ? f.terminal : null);
-    if (here && here !== this.agent) { this.agent = here; this.transcript = null; this.size = null; this.open = null; this.at = 0; this.view = "prompts"; this.fileAt = 0; this.linkAt = 0; this.picAt = 0; this.shown = SHOWN; this.prompts = []; cx.notify(); }
+    if (here && here !== this.agent) { this.agent = here; this.transcript = null; this.size = null; this.open = null; this.at = 0; this.view = "prompts"; this.fileAt = 0; this.linkAt = 0; this.picAt = 0; this.picShown = PICTURES; this.shown = SHOWN; this.prompts = []; cx.notify(); }
     const ask = shared("lumiherd.timeline");
     if (ask?.at > this.asked) {
       this.asked = ask.at;
@@ -170,7 +174,7 @@ export default class Prompts extends View {
 
   // Copies of the pictures not copied yet, for their thumbnails.
   async stage() {
-    const want = picturesOf(this.prompts, null).map((x) => x.path).filter((p) => !(p in this.thumbs)).slice(0, 40);
+    const want = picturesOf(this.prompts, null).slice(0, this.picShown).map((x) => x.path).filter((p) => !(p in this.thumbs));
     if (!want.length) return;
     const r = await python(["-I", `${appHome()}/mods/lumiherd-prompts/stage.py`, `${appHome()}/${THUMBS}`, ...want]).catch(() => null);
     try { Object.assign(this.thumbs, JSON.parse(r?.stdout ?? "")); } catch {}
@@ -297,7 +301,7 @@ export default class Prompts extends View {
         }
         if (this.view === "pictures") {
           if (!pictures.length) return;
-          if (e.key === "down") this.picAt = Math.min(pictures.length - 1, this.picAt + 1);
+          if (e.key === "down") this.picAt = Math.min(Math.min(pictures.length, this.picShown) - 1, this.picAt + 1);
           else if (e.key === "up") this.picAt = Math.max(0, this.picAt - 1);
           else if (e.key === "enter" && pictures[this.picAt]) return openPicture(pictures[this.picAt], cx);
           else return;
@@ -340,7 +344,11 @@ export default class Prompts extends View {
         .children(links.map(linkRow))))
       .when(!shared("lumiherd.private") && this.view === "pictures", (el) => el.child(v_flex().id("pictures-scroll").flex_1().min_h(0).overflow_y_scrollbar().px(8).pt(6).pb(8)
         .when(!pictures.length && !this.note, (el) => el.child(div().px(6).py(4).text_size(12).text_color(t.dim).child("No pictures yet")))
-        .children(pictures.map(pictureRow))))
+        .children(pictures.slice(0, this.picShown).map(pictureRow))
+        .when(pictures.length > this.picShown, (el) => el.child(div().id("pictures-older").mx(10).my(6).px(10).py(6).rounded(6).cursor_pointer()
+          .border_1().border_color(t.border).text_size(12).text_color(t.muted).hover((x) => x.bg(t.hover))
+          .on_click((_e, cx) => { this.picShown += PICTURES; cx.spawn(async (cx) => { await this.stage(); cx.notify(); }); cx.notify(); })
+          .child(`Show older (${pictures.length - this.picShown} more)`)))))
       .when(!shared("lumiherd.private") && this.view === "prompts", (el) => el.child(v_flex().id("prompts-scroll").track_scroll(this.scroll).flex_1().min_h(0).overflow_y_scrollbar().pl(8).pr(8).pt(6).pb(8)
         .children(list.map(item))
         .when(all.length > list.length, (el) => el.child(div().id("prompts-older").mx(22).my(6).px(10).py(6).rounded(6).cursor_pointer()

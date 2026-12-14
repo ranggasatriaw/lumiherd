@@ -45,3 +45,13 @@ test("stage.py: a copy per picture, null for one it can't read", { skip: !py && 
   assert.deepEqual(run(), got);
   assert.deepEqual(readdirSync(into), [got[pic]]);
 });
+
+test("stage.py: a small PNG on macOS", { skip: (process.platform !== "darwin" || !py) && "macOS (sips)" }, () => {
+  const into = join(mkdtempSync(join(tmpdir(), "lumiherd-stage-")), "cache");
+  const pic = new URL("../lumiherd/imul/claude.png", import.meta.url).pathname;
+  const name = JSON.parse(execFileSync(py, [join(dir, "stage.py"), into, pic], { encoding: "utf8" }))[pic];
+  const size = execFileSync("sips", ["-g", "pixelWidth", "-g", "pixelHeight", join(into, name)], { encoding: "utf8" });
+  const [w, h] = [/pixelWidth: (\d+)/, /pixelHeight: (\d+)/].map((r) => +r.exec(size)[1]);
+  assert.match(name, /\.png$/);
+  assert.ok(Math.max(w, h) <= 160, `${w}x${h}`);
+});
