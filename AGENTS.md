@@ -35,6 +35,10 @@ Windows PC), so every change has to work on both.
   `panel-body` stack; each panel is a block in it.
 - `pasang.sh` / `pasang.ps1`: copy layouts and mods into `~/.config/herdr-app`;
   Herdr reloads them live.
+- `claude-code/<mod>/`: mods for Claude Code itself, not Herdr (`tool-fold`: tool
+  calls that open and close). `claude-code/install.py`, run by pasang, copies them to
+  `~/.claude/mods` and lists them in `CLAUDE_CODE_PLUGIN_DIRS` (`~/.claude/settings.json`).
+  Test one with `claude plugin test claude-code/<mod>`; a session loads it at start.
 - How it all works: `lumiherd/RECIPE.md`.
 
 ## Writing a mod
