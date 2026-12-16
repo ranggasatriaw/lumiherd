@@ -55,4 +55,9 @@ if ($app -and [Environment]::UserInteractive -and -not $env:SSH_CONNECTION) {
 foreach ($m in @("roundup-files", "roundup-preview", "better-changes")) {
   if (-not (Test-Path (Join-Path $home_ "mods\$m"))) { "missing ${m}: the Files/Changes panels need Herdr-Roundup's mods/$m (roundup-*) or munza/herdr-mods' (better-changes) in $home_\mods" }
 }
+# Claude Code's own mods (tool-fold: tool calls that open and close), for every session.
+# python first: python3 on Windows is often the Store's stub.
+$py = (Get-Command python -ErrorAction SilentlyContinue).Source
+if (-not $py) { $py = (Get-Command python3 -ErrorAction SilentlyContinue).Source }
+if ($py) { & $py (Join-Path $PSScriptRoot "claude-code\install.py"); if ($LASTEXITCODE -ne 0) { "claude-code mods not installed" } } else { "claude-code mods not installed: no python" }
 "Lumiherd installed in $home_ (switch: herdr-app do layout.switch '{`"name`":`"lumiherd`"}')"

@@ -35,4 +35,6 @@ mkdir -p "$home/brand" && { [ -e "$home/brand/lumiherd.png" ] || cp "$src/brand/
 for m in "$src"/mods/*/; do herdr-app check "$home/mods/$(basename "$m")" >/dev/null 2>&1 || echo "check failed: $(basename "$m")"; done
 # The Files panel is Herdr-Roundup's (github.com/carstenlucke/herdr-roundup): its mods are not in this repo.
 for m in roundup-files roundup-preview better-changes; do [ -d "$home/mods/$m" ] || echo "missing $m: the Files/Changes panels need Herdr-Roundup's mods/$m (roundup-*) or munza/herdr-mods' (better-changes) in $home/mods"; done
+# Claude Code's own mods (tool-fold: tool calls that open and close), for every session.
+py=$(command -v python3 || command -v python) && "$py" "$(dirname "$src")/claude-code/install.py" || echo "claude-code mods not installed"
 echo "Lumiherd installed in $home (switch: herdr-app do layout.switch '{\"name\":\"lumiherd\"}')"

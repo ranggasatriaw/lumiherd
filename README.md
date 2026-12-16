@@ -41,6 +41,12 @@ The Tasks panel lists the tasks of the agent you're in, as the Claude Code plugi
 Claude Code (`/plugin marketplace add zycck/claude-mods`, then
 `/plugin install plan-progress@zycck-mods`). Without it the panel says so.
 
+`pasang.sh` also installs `claude-code/tool-fold`, a mod for Claude Code itself: in its
+terminal, a tool call becomes a container with a ▶ that opens and closes its result
+(diffs and errors start open). It is copied to `~/.claude/mods/tool-fold` and listed in
+`CLAUDE_CODE_PLUGIN_DIRS` in the `env` block of `~/.claude/settings.json`; sessions load
+it when they start. To remove it, delete that folder and that entry.
+
 The Files panel is [Herdr-Roundup](https://github.com/carstenlucke/herdr-roundup)'s
 `roundup-files` (Apache-2.0), which opens files in its `roundup-preview`. Those two mods
 are not in this repo: copy them from Roundup's `mods/` into `~/.config/herdr-app/mods`.

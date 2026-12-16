@@ -8,3 +8,5 @@ __pycache__/
 *.pyc
 *.before-lumiherd
 *.before-update
+# Written by Claude Code into a mod folder it loads.
+claude-code/*/.claude-plugin/types/

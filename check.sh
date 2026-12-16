@@ -68,4 +68,12 @@ if [ -z "$CI" ] && command -v herdr-app >/dev/null 2>&1; then
   done
 fi
 
+# Claude Code's mods: its own tests of each, where Claude Code is installed.
+if [ -z "$CI" ] && command -v claude >/dev/null 2>&1; then
+  for d in claude-code/*/; do
+    [ -e "$d.claude-plugin/plugin.json" ] || continue
+    claude plugin test "$d" >/dev/null 2>&1 || bad "claude plugin test $d"
+  done
+fi
+
 [ "$fail" = 0 ] && echo "All checks passed" || exit 1
