@@ -59,7 +59,7 @@ const USAGE_ITEMS = [
   ["game", "Game style", "Each service as Imul with HP (weekly) and SP (5-hour) left; agent rows show MP, the context left"],
   ["usageClaude", "Claude", "Needs Claude Code's session footer."],
   ["usageCodex", "Codex", "From Codex's latest session"],
-  ["usageGemini", "Gemini", "Includes 3rd-party (Claude, GPT) limits. Needs Antigravity's session footer."],
+  ["usageGemini", "Gemini", "Includes 3rd-party (Claude, GPT) limits. Asked of Antigravity every 5 minutes"],
   ["usageZai", "Z.ai", "GLM Coding Plan, asked of z.ai every 5 minutes (the key in $ZAI_API_KEY or OpenUsage's)"],
 ];
 // lumiherd's handoff.sh as lumiherd installs it (relative to home): agents run it
@@ -295,14 +295,14 @@ export default class SidebarOptions extends View {
     if (this.page === "usage") return page
       .child(group("Usage", "Each service's 5-hour and weekly limits. Green, yellow from 50%, red from 80%. Click a row for every limit, and a limit to make it that row's headline.", true))
       .children(USAGE_ITEMS.map(check))
-      .child(needs("usage", "Claude's and Gemini's limits need their session footer."));
+      .child(needs("usage", "Claude's limits need its session footer."));
     if (this.page === "panels") return page
       .child(group("Panels & Lumi", "What sits around your work. Files, Changes and PRs come from their own mods (Herdr-Roundup, Better Changes, Branch PR).", true))
       .children(PANEL_ITEMS.map(check));
     if (this.page === "claude") return page
       .child(group("Session footers", "The line under an agent's prompt. Agent rows, subagent rows and Usage read each agent directly: its files, or the session footer it already shows. Some details only reach a session footer, so those agents need Lumiherd's.", true))
       .child(check(["claudeStatus", "Claude Code", "Needed for Claude's 5-hour and weekly limits (or API spend) in Usage."]))
-      .child(check(["agyStatus", "Antigravity", this.agyHere === false ? "Antigravity isn't installed on this computer." : "Needed for the agent's context in Agent rows, and Gemini's limits in Usage."]))
+      .child(check(["agyStatus", "Antigravity", this.agyHere === false ? "Antigravity isn't installed on this computer." : "Needed for the agent's context in Agent rows, and Gemini's plan in Usage."]))
       .child(h_flex().flex_none().pt(4).gap(14).child(goTo("link-f-agents", "agents", "Agent rows")).child(goTo("link-f-usage", "usage", "Usage")))
       .child(div().pt(8).text_size(11).text_color(t.dim).child("Codex and Pi need none. While one is on, it shows instead of any session footer you set up yourself; yours comes back when it's off. Applies to agents you start next."));
     return page

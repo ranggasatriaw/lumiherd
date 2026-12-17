@@ -241,8 +241,10 @@ Left to right. All colours are theme names (`canvas`, `chrome`, `background`,
   work on Linux only.
 - The side panel is one stack for the whole window, not one per space.
 - Usage reads Claude from `usage/claude.json`, Codex from its latest session file,
-  and Gemini only once Lumiherd's Antigravity status line is on (Options ›
-  Session footers).
+  and Gemini from Antigravity itself (`agy usage --json`, every 5 minutes, with
+  `--log-file /dev/null`: each run of agy leaves a log file otherwise). Lumiherd's
+  Antigravity status line (Options › Session footers) saves the same limits, and
+  the plan, to `usage/antigravity.json`; the later reading shows.
 
 ## Done when
 

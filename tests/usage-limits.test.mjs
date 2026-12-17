@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { further } from "../lumiherd/mods/lumiherd-usage/limits.js";
+import { further, agyQuota, agyReset } from "../lumiherd/mods/lumiherd-usage/limits.js";
 
 const week = (used, as_of, resets_at = 9_000_000_000) => ({ used_percentage: used, resets_at, ...(as_of == null ? {} : { as_of }) });
 
@@ -52,4 +52,34 @@ test("status line: a saved limit that doesn't say when gives way", { skip: !jq &
   writeFileSync(join(home, ".cache/lumiherd/usage/claude.json"), JSON.stringify({ at: 1, five_hour: null, seven_day: { used_percentage: 95, resets_at: 9_000_000_000 } }));
   const now = Math.floor(Date.now() / 1000);
   assert.equal(draw(home, "busy", now - 60, 7).used_percentage, 7);
+});
+
+// What `agy usage --json` prints (agy 1.5.30), without the texts.
+const asked = JSON.stringify({ status: "SUCCESS", command: { name: "usage", data: { groups: [
+  { name: "Gemini Models", buckets: [
+    { id: "gemini-weekly", window: "weekly", remaining_fraction: 0.95, reset_time: "2026-12-18T13:42:23Z" },
+    { id: "gemini-5h", window: "5h", remaining_fraction: 0.85, reset_time: "2026-12-17T20:51:32Z" }] },
+  { name: "Claude and GPT models", buckets: [
+    { id: "3p-weekly", window: "weekly", remaining_fraction: 1 },
+    { id: "3p-5h", window: "5h", remaining_fraction: 1 }] }] } } });
+
+test("agyQuota: agy's own answer, as the buckets its status line saves", () => {
+  const r = agyQuota(asked, 1000);
+  assert.equal(r.at, 1000);
+  assert.deepEqual(Object.keys(r.quota).sort(), ["3p-5h", "3p-weekly", "gemini-5h", "gemini-weekly"]);
+  assert.deepEqual(r.quota["gemini-5h"], { remaining_fraction: 0.85, reset_time: "2026-12-17T20:51:32Z" });
+  assert.equal(r.quota["3p-weekly"].remaining_fraction, 1);
+});
+
+test("agyQuota: no limits in the answer is no reading", () => {
+  assert.equal(agyQuota("", 1000), null);
+  assert.equal(agyQuota("Error: You are not logged into Antigravity.", 1000), null);
+  assert.equal(agyQuota(JSON.stringify({ status: "SUCCESS", command: { data: { groups: [] } } }), 1000), null);
+  assert.equal(agyQuota(JSON.stringify({ status: "ERROR" }), 1000), null);
+});
+
+test("agyReset: the reset time it names, else counted from the reading", () => {
+  assert.equal(agyReset({ reset_time: "2026-12-17T20:51:32Z", reset_in_seconds: 5 }, 1000), Date.parse("2026-12-17T20:51:32Z") / 1000);
+  assert.equal(agyReset({ reset_in_seconds: 60 }, 1000), 1060);
+  assert.equal(agyReset({ remaining_fraction: 1 }, 1000), null);
 });
