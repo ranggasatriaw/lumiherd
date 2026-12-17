@@ -329,7 +329,7 @@ export function helpTopics(view, t) {
           note("Each service's 5-hour and weekly limits, above Settings"),
           line(pct(9), "Under 50%"), line(pct(52), "From 50%"), line(pct(81), "From 80%"),
           line(key("Click"), "Every limit, and when each resets"),
-          note("Claude's and Gemini's need their session footer (next page); Z.ai's asks z.ai with your key"),
+          note("Claude's need its session footer (next page); Gemini's asks Antigravity, Z.ai's asks z.ai with your key"),
           note("Game style (on by default): each service is Imul with HP, the weekly limit left, and SP (shield), the 5-hour one. Red and blinking at 20 or less; at 0 HP it's KO until it comes back"),
           note("Pick which show, or the plain bars, in Options › Usage"),
         ]),
@@ -339,7 +339,7 @@ export function helpTopics(view, t) {
           footerLine("antigravity", [div().child("context"), pct(21), div().child("5h"), pct(30), small("· 1h 0m"), div().child("week"), pct(20), small("· 6d 11h")])), [
           note("The line under an agent's prompt. Agent rows, subagent rows and Usage read each agent directly: its files, or the session footer it shows"),
           line(logo("claude"), "Claude Code: Lumiherd's adds your 5-hour and weekly limits (or API spend) to Usage"),
-          line(logo("antigravity"), "Antigravity: Lumiherd's adds its context to Agent rows, and Gemini's limits to Usage"),
+          line(logo("antigravity"), "Antigravity: Lumiherd's adds its context to Agent rows, and Gemini's plan to Usage"),
           line(h_flex().gap(4).child(logo("codex")).child(logo("pi")), "Codex, Pi and omp: none needed"),
           note("Turn them on in Options › Session footers. Any you set up yourself comes back when off"),
         ])),

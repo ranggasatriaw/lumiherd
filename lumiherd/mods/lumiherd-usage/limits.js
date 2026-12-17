@@ -11,3 +11,23 @@ export function further(a, b) {
   if (a.as_of != null && b.as_of != null) return b.as_of > a.as_of ? b : a;
   return (b.used_percentage ?? 0) > (a.used_percentage ?? 0) ? b : a;
 }
+
+// Antigravity's own answer (`agy usage --json`) in the shape its status line saves:
+// { at, quota: { "gemini-5h": { remaining_fraction, reset_time }, … } }. null when
+// it names no limits (signed out, no network, an agy without the command).
+export function agyQuota(text, at) {
+  let groups;
+  try { groups = JSON.parse(text).command.data.groups; } catch { return null; }
+  const quota = {};
+  for (const g of Array.isArray(groups) ? groups : [])
+    for (const b of g?.buckets ?? []) if (b?.id) quota[b.id] = { remaining_fraction: b.remaining_fraction, reset_time: b.reset_time };
+  return Object.keys(quota).length ? { at, quota } : null;
+}
+
+// When an Antigravity limit resets, in seconds: its reset_time, else (a reading
+// without one) reset_in_seconds after the reading was taken. null when it says neither.
+export function agyReset(bucket, at) {
+  const t = Date.parse(bucket?.reset_time ?? "") / 1000;
+  if (Number.isFinite(t)) return t;
+  return bucket?.reset_in_seconds != null ? at + bucket.reset_in_seconds : null;
+}

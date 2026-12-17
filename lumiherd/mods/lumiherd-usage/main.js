@@ -14,9 +14,11 @@
 //                (Bedrock, Vertex, Foundry, an API key: no plan limits; claude.json says
 //                which) the row shows cost: api-cost.py next to this file, from the
 //                transcripts. Run on each machine, so one billed by use gets its own row.
-//   Gemini       ~/.cache/lumiherd/usage/antigravity.json, written by
-//                Antigravity's (lumiherd/antigravity/agy-statusline.sh, optional: README):
-//                gemini-* and 3p-* (Claude and GPT) buckets, and the plan.
+//   Gemini       Antigravity's own answer (`agy usage --json`, asked every 5 minutes
+//                where agy is set up), or a later reading in
+//                ~/.cache/lumiherd/usage/antigravity.json, written by Lumiherd's optional
+//                Antigravity status line (lumiherd/antigravity/agy-statusline.sh), the
+//                only one that knows the plan: gemini-* and 3p-* (Claude and GPT) buckets.
 //   Codex        the last rate_limits in its newest session file.
 //   Z.ai         the GLM Coding Plan's quotas, asked of z.ai every 5 minutes
 //                (api.z.ai/api/monitor/usage/quota/limit, as OpenUsage does) with the key
@@ -33,7 +35,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, exec, home, appHome, run, shared, setShared, layout, notify, readTextFile, machines } from "herdr";
 import { shExec, shAt } from "./sh.js";
-import { further } from "./limits.js";
+import { further, agyQuota, agyReset } from "./limits.js";
 
 const BLOCK = "usage";
 // Is this copy the Lumiherd layout's (its "usage" block above the footer)? Else it
@@ -61,6 +63,11 @@ const ZAI_LIVE = `k="\${ZAI_API_KEY:-}"; f="$HOME/.config/openusage/zai.json"
 [ -n "$k" ] || k=$(jq -r '.apiKey // empty' "$f" 2>/dev/null); [ -n "$k" ] || exit 0
 printf 'Authorization: Bearer %s\n' "$k" | curl -s -m 15 -H @- -H 'Accept: application/json' https://api.z.ai/api/monitor/usage/quota/limit`;
 const ZAI_EVERY = 300000;
+// Antigravity's own answer about the account's limits (empty where agy isn't set
+// up). Every run of agy leaves a log file unless its log goes nowhere.
+const AGY_LIVE = `[ -d "$HOME/.gemini/antigravity-cli" ] && command -v agy >/dev/null 2>&1 || exit 0
+agy --log-file /dev/null usage --json 2>/dev/null </dev/null`;
+const AGY_EVERY = 300000;
 // The newest reading of each z.ai limit that omp saved, as JSON rows (empty without omp).
 const ZAI = `db="$HOME/.omp/agent/agent.db"; [ -f "$db" ] || exit 0
 sqlite3 -readonly -json "$db" "select limit_id, used_fraction, resets_at from usage_history where id in (select max(id) from usage_history where provider = 'zai' group by limit_id)" 2>/dev/null`;
@@ -149,8 +156,14 @@ export default class Usage extends View {
       const r = await readSh(ZAI_LIVE).catch(() => null);
       try { const d = JSON.parse(r?.stdout || "null"); if (d?.success && Array.isArray(d.data?.limits)) this.zaiLive = d.data; } catch {}
     }
+    const o = shared("sidebar.options") ?? {};
+    if (o.usage !== false && o.usageGemini !== false && (!this.agyAt || Date.now() - this.agyAt >= AGY_EVERY)) {
+      this.agyAt = Date.now();
+      const r = await readSh(AGY_LIVE).catch(() => null);
+      this.agyLive = agyQuota(r?.stdout ?? "", Math.floor(Date.now() / 1000)) ?? this.agyLive;
+    }
     const zai = this.zaiLive ? [] : await readSh(ZAI).then((r) => JSON.parse(r.stdout.trim() || "[]")).catch(() => []);
-    this.mine = { claude, api, plan, account, codex, agy, zai, zaiLive: this.zaiLive };
+    this.mine = { claude, api, plan, account, codex, agy, agyLive: this.agyLive, zai, zaiLive: this.zaiLive };
     this.build();
     this.loadMachines(cx);
   }
@@ -187,10 +200,13 @@ export default class Usage extends View {
       out.push({ key: "codex", name: "Codex", plan: planName(codex.plan), limits: [codex.primary, codex.secondary].filter(Boolean)
         .map((w) => limit(windowName(w.window_minutes), w.used_percent, w.resets_at)) });
     }
-    const agy = this.newest(this.mine.agy?.quota ? this.mine.agy : null, "agy", (x) => x.quota && (!this.mine.agy?.plan || x.plan === this.mine.agy.plan));
+    const saved = this.mine.agy?.quota ? this.mine.agy : null, asked = this.mine.agyLive;
+    // This computer's reading: agy's own answer, unless its status line saved a later one.
+    const here = asked && asked.at >= (saved?.at ?? 0) ? { ...asked, plan: saved?.plan } : saved;
+    const agy = this.newest(here, "agy", (x) => x.quota && (!saved?.plan || x.plan === saved.plan));
     if (agy?.quota) {
       const q = agy.quota, at = agy.at ?? now;
-      const b = (key, label) => q[key] && limit(label, (1 - (q[key].remaining_fraction ?? 1)) * 100, q[key].reset_in_seconds != null ? at + q[key].reset_in_seconds : null);
+      const b = (key, label) => q[key] && limit(label, (1 - (q[key].remaining_fraction ?? 1)) * 100, agyReset(q[key], at));
       out.push({ key: "gemini", name: "Gemini", plan: planName(agy.plan), limits: [
         b("gemini-5h", "5h"), b("gemini-weekly", "7d"), b("3p-5h", "5h 3rd party"), b("3p-weekly", "7d 3rd party"),
       ].filter(Boolean) });
