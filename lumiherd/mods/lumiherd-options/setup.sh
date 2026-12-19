@@ -67,13 +67,19 @@ case "$cmd" in
     ours='((.statusLine.command // "") | test("agy-statusline\\.sh"))'
     aedit() { jq "$@" "$as" > "$as.tmp" && mv "$as.tmp" "$as"; }
     # On Windows agy runs these through cmd: no sh on its PATH, and a quote reaches
-    # it as \" and breaks the line. So Git's sh and the script by their short
-    # paths (no spaces), unquoted.
+    # it as \" and breaks the line. So Git's sh by its short path and the script
+    # unquoted, its folder by its short path when that has a space (the file keeps
+    # its name: the switch finds Lumiherd's by it).
     case "$(uname -s)" in
       MINGW*|MSYS*)
         gsh="$(cygpath -m /)bin/sh.exe"; [ -f "$gsh" ] || gsh=$(command -v sh)
         gsh=$(cygpath -ws "$gsh")
-        runs() { printf '%s %s' "$gsh" "$(cygpath -ms "$1")"; } ;;
+        runs() {
+          case "$1" in
+            *" "*) printf '%s %s/%s' "$gsh" "$(cygpath -ms "$(dirname "$1")")" "$(basename "$1")" ;;
+            *) printf '%s %s' "$gsh" "$1" ;;
+          esac
+        } ;;
       *) runs() { printf 'sh "%s"' "$1"; } ;;
     esac
     if [ "$on" = on ]; then

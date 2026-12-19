@@ -30,7 +30,7 @@ test("agy on: sh and the quoted script", { skip: !jq && "needs jq" }, () => {
   assert.equal(settings(dir).title.command, 'sh "/mods/lumiherd/antigravity/agy-title.sh"');
 });
 
-test("agy on, Windows: Git's sh by its short path and no quote, as cmd runs it", { skip: !jq && "needs jq" }, () => {
+test("agy on, Windows: Git's sh by its short path and no quote, as cmd runs it; a folder with a space by its short path", { skip: !jq && "needs jq" }, () => {
   // Git Bash's uname and cygpath: -m / is Git's folder, -ws and -ms the short paths.
   const dir = home({
     uname: "echo MINGW64_NT-10.0-26100",
@@ -45,6 +45,8 @@ esac`,
   assert.equal(statusLine.command, "C:\\PROGRA~1\\Git\\bin\\sh.exe C:/MYMODS~1/lumiherd/antigravity/agy-statusline.sh");
   assert.equal(title.command, "C:\\PROGRA~1\\Git\\bin\\sh.exe C:/MYMODS~1/lumiherd/antigravity/agy-title.sh");
   assert.ok(!/["']/.test(statusLine.command + title.command));
+  run(dir, "agy", "on", "C:/Mods");
+  assert.equal(settings(dir).statusLine.command, "C:\\PROGRA~1\\Git\\bin\\sh.exe C:/Mods/lumiherd/antigravity/agy-statusline.sh");
   run(dir, "agy", "off", "C:/My Mods");
   assert.deepEqual(settings(dir), {});
 });
