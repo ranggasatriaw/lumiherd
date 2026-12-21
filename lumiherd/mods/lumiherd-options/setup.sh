@@ -66,9 +66,25 @@ case "$cmd" in
     [ -s "$as" ] || echo '{}' > "$as"
     ours='((.statusLine.command // "") | test("agy-statusline\\.sh"))'
     aedit() { jq "$@" "$as" > "$as.tmp" && mv "$as.tmp" "$as"; }
+    # On Windows agy runs these through cmd: no sh on its PATH, and a quote reaches
+    # it as \" and breaks the line. So Git's sh by its short path and the script
+    # unquoted, its folder by its short path when that has a space (the file keeps
+    # its name: the switch finds Lumiherd's by it).
+    case "$(uname -s)" in
+      MINGW*|MSYS*)
+        gsh="$(cygpath -m /)bin/sh.exe"; [ -f "$gsh" ] || gsh=$(command -v sh)
+        gsh=$(cygpath -ws "$gsh")
+        runs() {
+          case "$1" in
+            *" "*) printf '%s %s/%s' "$gsh" "$(cygpath -ms "$(dirname "$1")")" "$(basename "$1")" ;;
+            *) printf '%s %s' "$gsh" "$1" ;;
+          esac
+        } ;;
+      *) runs() { printf 'sh "%s"' "$1"; } ;;
+    esac
     if [ "$on" = on ]; then
       jq -e "(.statusLine != null or .title != null) and ($ours | not)" "$as" >/dev/null 2>&1 && jq '{statusLine, title}' "$as" > "$was"
-      aedit --arg s "sh \"$dir/agy-statusline.sh\"" --arg t "sh \"$dir/agy-title.sh\"" \
+      aedit --arg s "$(runs "$dir/agy-statusline.sh")" --arg t "$(runs "$dir/agy-title.sh")" \
         '.statusLine = {type: "command", command: $s, stack_with_default: true} | .title = {type: "command", command: $t}'
     elif [ -s "$was" ]; then
       aedit --slurpfile w "$was" 'del(.statusLine, .title) + ($w[0] | with_entries(select(.value != null)))' && rm -f "$was"

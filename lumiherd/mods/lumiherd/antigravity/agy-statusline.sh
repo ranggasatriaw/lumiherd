@@ -37,7 +37,8 @@ printf '%s' "$in" | jq -r '
 # The limits and plan for the sidebar's usage section (lumiherd-usage).
 u="$HOME/.cache/lumiherd/usage"; mkdir -p "$u"
 # Every running agy writes here, some with numbers it saw a while ago, so each limit keeps the newest
-# seen: the later reset, and for the same reset the most used.
+# seen: the later reset, and for the same reset the most used. The plan stays the
+# saved one when agy doesn't name it (its first lines, before it knows the account).
 saved=$(jq -c . "$u/antigravity.json" 2>/dev/null); [ -n "$saved" ] || saved={}
 printf '%s' "$in" | jq -ce --argjson saved "$saved" '
   def newest($old):
@@ -46,7 +47,7 @@ printf '%s' "$in" | jq -ce --argjson saved "$saved" '
     elif ($old.remaining_fraction // 1) < (.remaining_fraction // 1) then .remaining_fraction = $old.remaining_fraction
     else . end;
   select(.quota != null)
-  | {at: (now | floor), plan: .plan_tier,
+  | {at: (now | floor), plan: (.plan_tier // $saved.plan),
      quota: (.quota | with_entries(.key as $k | .value |= newest($saved.quota[$k])))}' \
   > "$u/antigravity.json.tmp" 2>/dev/null && mv "$u/antigravity.json.tmp" "$u/antigravity.json" || rm -f "$u/antigravity.json.tmp"
 [ -n "$HC_TERMINAL_ID" ] || exit 0
