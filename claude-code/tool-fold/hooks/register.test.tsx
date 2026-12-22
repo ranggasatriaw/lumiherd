@@ -25,36 +25,49 @@ test('a row folds its result and a press opens it', async ($, on) => {
     const { Text } = $.ui.resolve(e)
     return <Text>engine</Text>
   })
-  for (const surface of ['terminal', 'desktop'] as const) {
-    const row = await $.ui.mount({ ...USE, surface })
-    expect((await row.find({ type: 'Text', text: /lines/ }))?.text).toBe('· 3 lines')
-    const closed = await $.ui.mount({ ...RESULT, surface })
-    expect(await closed.find({ type: 'Text', text: /engine/ })).toBeUndefined()
-    await closed.unmount()
-    await row.press({ key: 'fold-t1' })
-    const opened = await $.ui.mount({ ...RESULT, surface })
-    expect((await opened.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
-    // The card's own button, under the result, closes it too.
-    await opened.press({ key: 'fold-end-t1' })
-    expect(await opened.find({ type: 'Text', text: /engine/ })).toBeUndefined()
-    await opened.unmount()
-    await row.unmount()
-  }
+  const row = await $.ui.mount({ ...USE, surface: 'terminal' })
+  expect((await row.find({ type: 'Text', text: /lines/ }))?.text).toBe('· 3 lines')
+  const closed = await $.ui.mount({ ...RESULT, surface: 'terminal' })
+  expect(await closed.find({ type: 'Text', text: /engine/ })).toBeUndefined()
+  await closed.unmount()
+  await row.press({ key: 'fold-t1' })
+  const opened = await $.ui.mount({ ...RESULT, surface: 'terminal' })
+  expect((await opened.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
+  // The card's own button, under the result, closes it too.
+  await opened.press({ key: 'fold-end-t1' })
+  expect(await opened.find({ type: 'Text', text: /engine/ })).toBeUndefined()
+  await opened.unmount()
+  await row.unmount()
 })
 
-test('a group folds and a press unfolds it into a card', async ($, on) => {
+test("a group keeps Claude Code's own line, with a bullet for its state", async ($, on) => {
   on('ui.render', ($, e) => {
     const { Text } = $.ui.resolve(e)
     return <Text>engine</Text>
   })
-  for (const surface of ['terminal', 'desktop'] as const) {
-    const group = await $.ui.mount({ ...GROUP, surface })
-    expect(await group.find({ type: 'Text', text: /call/ })).toBeUndefined()
-    await group.press({ key: 'fold-group-t1' })
-    expect((await group.find({ type: 'Text', text: /call/ }))?.text).toBe('1 call')
-    await group.press({ key: 'fold-end-group-t1' })
-    expect(await group.find({ type: 'Text', text: /call/ })).toBeUndefined()
-    await group.unmount()
+  const group = await $.ui.mount({ ...GROUP, surface: 'terminal' })
+  expect((await group.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
+  expect((await group.find({ type: 'Text', text: /●/ }))?.props.color).toBe('success')
+  expect(await group.find({ type: 'Button' })).toBeUndefined()
+  await group.unmount()
+  const failed = await $.ui.mount({ ...GROUP, surface: 'terminal', props: { ...GROUP.props, calls: [{ ...GROUP.props.calls[0], isErrored: true }] } })
+  expect((await failed.find({ type: 'Text', text: /●/ }))?.props.color).toBe('error')
+  await failed.unmount()
+})
+
+test('off the terminal every row is the app\'s own', async ($, on) => {
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  for (const surface of ['desktop', 'vscode', 'mobile'] as const) {
+    for (const what of [USE, RESULT, GROUP]) {
+      const ui = await $.ui.mount({ ...what, surface })
+      expect((await ui.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
+      expect(await ui.find({ type: 'Text', text: /lines|●|Collapse/ })).toBeUndefined()
+      expect(await ui.find({ type: 'Button' })).toBeUndefined()
+      await ui.unmount()
+    }
   }
 })
 
