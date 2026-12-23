@@ -24,10 +24,12 @@ test("further: a later window wins; readings that don't say when go by more used
 const jq = spawnSync("jq", ["--version"]).status === 0;
 const script = new URL("../lumiherd/mods/lumiherd/claude-statusline.sh", import.meta.url).pathname;
 
-// One run of the status line for a session whose last reply was at `replied`.
+// One run of the status line for a session whose last reply was at `replied`
+// (or its replies: { at, entrypoint }).
 function draw(home, session, replied, used) {
   const transcript = join(home, `${session}.jsonl`);
-  writeFileSync(transcript, `${JSON.stringify({ type: "assistant", timestamp: new Date(replied * 1000).toISOString(), message: { usage: {} } })}\n`);
+  writeFileSync(transcript, [replied].flat().map((r) => (typeof r === "number" ? { at: r } : r)).map(({ at, entrypoint }) =>
+    `${JSON.stringify({ type: "assistant", entrypoint, timestamp: new Date(at * 1000).toISOString(), message: { usage: {} } })}\n`).join(""));
   const input = { session_id: session, transcript_path: transcript, model: { id: "claude-fable-5-2", display_name: "Fable" },
     rate_limits: { seven_day: { used_percentage: used, resets_at: 9_000_000_000 } } };
   execFileSync("sh", [script], { input: JSON.stringify(input), env: { HOME: home, PATH: process.env.PATH } });
@@ -43,6 +45,18 @@ test("status line: a session that replied later replaces the saved limit, an idl
   assert.deepEqual(draw(home, "busy", now - 60, 7), { used_percentage: 7, resets_at: 9_000_000_000, as_of: now - 60 });
   assert.equal(draw(home, "idle", now - 3600, 95).used_percentage, 7);
   assert.equal(draw(home, "busy", now - 30, 8).used_percentage, 8);
+});
+
+test("status line: a reply Claude Desktop got in the same session isn't this one's", { skip: !jq && "needs jq" }, () => {
+  const home = mkdtempSync(join(tmpdir(), "lumiherd-usage-"));
+  mkdirSync(join(home, ".cache/lumiherd/usage"), { recursive: true });
+  writeFileSync(join(home, ".claude.json"), JSON.stringify({ oauthAccount: {} }));
+  const now = Math.floor(Date.now() / 1000);
+  assert.equal(draw(home, "busy", now - 60, 33).used_percentage, 33);
+  const mine = { at: now - 3600, entrypoint: "cli" }, desktop = { at: now - 5, entrypoint: "claude-desktop" };
+  assert.equal(draw(home, "both", [mine, desktop], 27).used_percentage, 33);
+  assert.equal(draw(home, "both", [desktop], 27).used_percentage, 33);
+  assert.deepEqual(draw(home, "both", [desktop, { at: now - 2, entrypoint: "cli" }], 34), { used_percentage: 34, resets_at: 9_000_000_000, as_of: now - 2 });
 });
 
 test("status line: a saved limit that doesn't say when gives way", { skip: !jq && "needs jq" }, () => {
