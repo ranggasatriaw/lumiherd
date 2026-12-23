@@ -42,8 +42,9 @@ Claude Code (`/plugin marketplace add zycck/claude-mods`, then
 `/plugin install plan-progress@zycck-mods`). Without it the panel says so.
 
 `pasang.sh` also installs `claude-code/tool-fold`, a mod for Claude Code itself: in its
-terminal, a tool call becomes a container with a ▶ that opens and closes its result
-(diffs and errors start open). It is copied to `~/.claude/mods/tool-fold` and listed in
+terminal, a tool call with more than a few lines of result becomes a container with a ▶
+that opens and closes it (diffs and errors start open), and a run of calls gets a ● for its state. The desktop
+and other apps stay as they are. It is copied to `~/.claude/mods/tool-fold` and listed in
 `CLAUDE_CODE_PLUGIN_DIRS` in the `env` block of `~/.claude/settings.json`; sessions load
 it when they start. To remove it, delete that folder and that entry.
 

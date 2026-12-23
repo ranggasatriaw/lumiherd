@@ -1,1 +1,1 @@
-{ "name": "tool-fold", "version": "0.1.0", "description": "Tool calls as containers that open and close: a ▶/▼ on each row, the result shown only when open", "types": "./types/index.d.ts" }
+{ "name": "tool-fold", "version": "0.1.0", "description": "Tool calls in the terminal as containers that open and close: a ▶/▼ on each row, the result shown only when open", "types": "./types/index.d.ts" }
