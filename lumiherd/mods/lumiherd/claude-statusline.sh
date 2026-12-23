@@ -20,8 +20,11 @@ if [ -f "$tp" ]; then
               elif (.ephemeral_5m_input_tokens // 0) > 0 then 300 else empty end] | last // 300) as $ttl
         | $at + $ttl end' 2>/dev/null) || cache=null
   [ -n "$cache" ] || cache=null
-  # When it last replied (seconds), for the "3m" by its row in Herdr.
-  last=$(tail -n 400 "$tp" | jq -sc '[.[] | select(.type == "assistant")] | if length == 0 then null else last.timestamp | sub("\\.[0-9]+Z$"; "Z") | fromdate end' 2>/dev/null) || last=null
+  # When this Claude Code last replied (seconds), which is how old its limits are.
+  # Only replies got in a terminal: with the session open in Claude Desktop too,
+  # Desktop's go in the same transcript, but not its limits to this one.
+  last=$(tail -n 400 "$tp" | jq -sc '[.[] | select(.type == "assistant" and (.entrypoint // "cli") == "cli")]
+    | if length == 0 then null else last.timestamp | sub("\\.[0-9]+Z$"; "Z") | fromdate end' 2>/dev/null) || last=null
   [ -n "$last" ] || last=null
 fi
 # Claude's limits for the sidebar's usage section (lumiherd-usage), when it has them.
