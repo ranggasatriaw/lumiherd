@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-const BASH = { stdout: 'a\nb\nc\n', stderr: '', interrupted: false }
+const out = (n: number) => ({ stdout: Array.from({ length: n }, (_, i) => `line ${i}`).join('\n') + '\n', stderr: '', interrupted: false })
+const BASH = out(12)
 const USE = {
   plugin: 'tool-fold',
   component: 'ToolUse',
@@ -26,7 +27,7 @@ test('a row folds its result and a press opens it', async ($, on) => {
     return <Text>engine</Text>
   })
   const row = await $.ui.mount({ ...USE, surface: 'terminal' })
-  expect((await row.find({ type: 'Text', text: /lines/ }))?.text).toBe('· 3 lines')
+  expect((await row.find({ type: 'Text', text: /lines/ }))?.text).toBe('· 12 lines')
   const closed = await $.ui.mount({ ...RESULT, surface: 'terminal' })
   expect(await closed.find({ type: 'Text', text: /engine/ })).toBeUndefined()
   await closed.unmount()
@@ -38,6 +39,31 @@ test('a row folds its result and a press opens it', async ($, on) => {
   expect(await opened.find({ type: 'Text', text: /engine/ })).toBeUndefined()
   await opened.unmount()
   await row.unmount()
+})
+
+test('a short result shows as Claude Code draws it, and a card of a few lines has no Collapse', async ($, on) => {
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine</Text>
+  })
+  const short = { ...USE.props, output: out(3) }
+  const row = await $.ui.mount({ ...USE, surface: 'terminal', props: short })
+  expect(await row.find({ type: 'Button' })).toBeUndefined()
+  expect(await row.find({ type: 'Text', text: /lines/ })).toBeUndefined()
+  const result = await $.ui.mount({ ...RESULT, surface: 'terminal', props: { ...RESULT.props, output: out(3) } })
+  expect((await result.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
+  expect(await result.find({ type: 'Button' })).toBeUndefined()
+  await result.unmount()
+  await row.unmount()
+
+  const some = await $.ui.mount({ ...USE, surface: 'terminal', props: { ...USE.props, output: out(4) } })
+  expect((await some.find({ type: 'Text', text: /lines/ }))?.text).toBe('· 4 lines')
+  await some.press({ key: 'fold-t1' })
+  const card = await $.ui.mount({ ...RESULT, surface: 'terminal', props: { ...RESULT.props, output: out(4) } })
+  expect((await card.find({ type: 'Text', text: /engine/ }))?.text).toBe('engine')
+  expect(await card.find({ type: 'Text', text: /Collapse/ })).toBeUndefined()
+  await card.unmount()
+  await some.unmount()
 })
 
 test("a group keeps Claude Code's own line, with a bullet for its state", async ($, on) => {
