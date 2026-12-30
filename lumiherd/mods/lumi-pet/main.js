@@ -8,7 +8,8 @@
 // (its tab's name, else its session's title, else its space: "Psst, FastrHR
 // Planner nungguin jawabanmu!"); its line changes with the state and every
 // couple of minutes. A click goes to that agent. Pictures: <pose>.webp next to
-// this file when there is one (a looping animation), else <pose>.png.
+// this file when there is one (an animation), played for PLAY ms when the pose changes;
+// then <pose>.png, its first frame.
 
 import { View, div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -38,6 +39,9 @@ const LINES = {
   },
   idle: { one: ["Sepi… aku bobo dulu ya", "Zzz… bangunin kalau butuh", "Lagi santai, belum ada kerjaan"] },
 };
+// Two loops of the animations (49 frames of 83 ms), so it stops on the first frame, which
+// the still is. Not for as long as the pose lasts: each frame redraws the whole window.
+const PLAY = 2 * 49 * 83;
 const EVERY = 120000; // a new line this often while the state stays
 // In the game look (Options › Usage › Game style) she also watches the points: a limit
 // at 20 or less (HP the weekly one, SP the 5-hour one, KO at 0) or an agent's MP (the
@@ -77,6 +81,16 @@ export default class LumiPet extends View {
       this.warn = this.warning();
       const key = JSON.stringify([s.pose, s.count, s.space, Math.floor(Date.now() / EVERY), this.warn?.text]);
       if (key !== this.last) { this.last = key; cx.notify(); }
+      if (this.from && this.stopping !== this.from) this.stop(cx);
+    });
+  }
+
+  // Shows the still once the animation that render started at `from` has played.
+  stop(cx) {
+    const from = this.stopping = this.from;
+    cx.spawn(async (cx) => {
+      await cx.sleep(Math.max(0, from + PLAY - Date.now()));
+      if (this.from === from) { this.from = null; cx.notify(); }
     });
   }
 
@@ -130,7 +144,8 @@ export default class LumiPet extends View {
     const t = theme();
     const s = this.state();
     const color = s.pose === "blocked" ? t.blocked : s.pose === "working" ? t.working : s.pose === "done" ? t.done ?? t.ansi2 : t.dim;
-    const file = `mods/lumi-pet/${s.pose}.${this.animated?.has(s.pose) ? "webp" : "png"}`;
+    if (s.pose !== this.pose && this.animated?.has(s.pose)) { this.pose = s.pose; this.from = Date.now(); }
+    const file = `mods/lumi-pet/${s.pose}.${this.pose === s.pose && this.from ? "webp" : "png"}`;
     // While nobody needs you and nothing just finished, every other line is a warning.
     const warn = s.pose === "working" || s.pose === "idle" ? this.warn : null;
     const said = warn ? warn.text : this.line(s), to = warn?.to ?? s.to;
