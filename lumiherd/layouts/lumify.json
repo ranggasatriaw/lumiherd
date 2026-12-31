@@ -4,6 +4,7 @@
   "title": "Lumify",
   "preview": "layouts/lumify.svg",
   "theme": "graphite",
+  "ui_font": "Hanken Grotesk",
   "colors": {
     "background": "#17141b",
     "chrome": "#17141b",
@@ -35,7 +36,7 @@
         { "id": "rail-head", "type": "block", "size": { "px": 52 }, "window_drag": true, "content": { "mod": "lumify", "props": { "part": "brand" } } },
         { "id": "rail", "type": "block", "content": { "mod": "lumify", "props": { "part": "rail" } } },
         { "id": "usage", "type": "block", "size": { "px": 150 }, "content": { "mod": "lumiherd-usage" } },
-        { "id": "pet", "type": "block", "size": { "px": 112 }, "content": { "mod": "lumi-pet" } },
+        { "id": "pet", "type": "block", "size": { "px": 128 }, "content": { "mod": "lumi-pet" } },
         { "id": "rail-foot", "type": "block", "size": { "px": 68 }, "content": { "mod": "lumify", "props": { "part": "foot" } } }
       ]
     },

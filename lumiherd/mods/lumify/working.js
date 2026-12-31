@@ -20,7 +20,7 @@ export class Working {
 
   row(a, on, second) {
     return h_flex().id(`agent-${a.address}`).flex_none().px(10).py(8).gap(14).items_center().rounded(13).cursor_pointer()
-      .bg(on ? C.board : C.card).hover((s) => s.bg(C.board)).on_click(() => select(a.address))
+      .when(on, (el) => el.bg(C.board)).hover((s) => s.bg(C.board)).on_click(() => select(a.address))
       .child(v_flex().flex_1().min_w(0)
         .child(div().truncate().text_size(14.5).font_bold().child(nameOf(a)))
         .child(div().truncate().text_size(13).text_color(C.soft).child(second)));

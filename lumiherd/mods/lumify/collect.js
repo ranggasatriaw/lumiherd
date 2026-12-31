@@ -6,7 +6,7 @@
 //                  pr: { url, number, label, tone, checks } | null, port } }
 //   lumify.prs     { list: [{ title, ref, url, label, tone }], error: string | null }
 // From: lumiherd/claude-info.py (prompt, folder, transcript) and lumiherd-prompts/prompts.py
-// (reply, links, pictures), both sent to the agent's computer as text; plan-progress's
+// (reply, links, pictures; last_prompt.py takes the last), both sent to the agent's computer as text; plan-progress's
 // store (steps); hc read for CLIs without a transcript; git there and gh here (pull
 // requests); lsof here (servers). Nothing is read while the window is hidden, and a turn
 // that ends then waits, so a question isn't filed as finished unread.
@@ -20,13 +20,6 @@ import { showing, selected } from "./ui.js";
 const PR_FIELDS = "number,title,url,state,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup";
 const PICTURES = "data/lumify";
 const REPLY_MAX = 12000;
-// A session's prompts can be megabytes: only the last one comes back.
-const LAST_PROMPT = `import contextlib, io, json, sys
-src = sys.argv.pop(1)
-out = io.StringIO()
-with contextlib.redirect_stdout(out):
-    exec(compile(src, "prompts.py", "exec"), {"__name__": "__main__"})
-print(json.dumps((json.loads(out.getvalue()).get("prompts") or [None])[-1]))`;
 
 const split = (address) => (address.includes("/") ? address.split("/") : [null, address]);
 const isClaude = (a) => a.app === "claude-code" || a.program?.key === "claude";
@@ -135,7 +128,8 @@ export class Collector {
     const path = this.info[address]?.transcript;
     if (!path) return;
     this.reader ??= await readTextFile(`${appHome()}/mods/lumiherd-prompts/prompts.py`);
-    const r = await python(["-c", LAST_PROMPT, this.reader, path], m);
+    this.lastPrompt ??= await readTextFile(`${appHome()}/mods/lumify/last_prompt.py`);
+    const r = await python(["-c", this.lastPrompt, this.reader, path], m);
     const last = json(r?.stdout);
     if (!last) return;
     this.turns[address] = { reply: (last.reply ?? "").slice(0, REPLY_MAX) || null, links: last.links ?? [], picture: m ? null : await this.pictureOf(last.pictures?.at(-1)?.path), screen: null };

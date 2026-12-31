@@ -103,7 +103,7 @@ export class Summary {
       .child(div().flex_1().min_w(0).whitespace_normal().text_color(s.state === "active" ? C.light : C.quiet).when(s.state === "active", (el) => el.font_semibold()).child(textOf(s.title)));
     return v_flex().size_full().min_h(0).text_color(C.light)
       .child(v_flex().id("summary-scroll").flex_1().min_h(0).overflow_y_scrollbar().px(18).pt(2).pb(10).gap(12)
-        .when(Boolean(f.picture) && !dark, (el) => el.child(image(f.picture.large).w(420).h(280).rounded(12)))
+        .when(Boolean(f.picture) && !dark, (el) => el.child(h_flex().child(image(f.picture.large).h(280).max_w(420).rounded(12))))
         .when(Boolean(f.reply), (el) => el.child(dark ? div().child(textOf(f.reply)) : TextView.markdown(`reply-${a.address}`, f.reply).raw_html(false).selectable(true).text_size(14)))
         .when(!f.reply && Boolean(f.screen), (el) => el.child(div().whitespace_normal().font_family(settings().font_family).text_size(12).line_height("18px").text_color(C.quiet).child(textOf(f.screen))))
         .when(!f.reply && !f.screen, (el) => el.child(div().text_size(14).text_color(C.quiet).child(f.prompt ? textOf(f.prompt) : "No reply yet.")))
@@ -121,7 +121,7 @@ export class Summary {
     const busy = this.sending === a.address;
     return v_flex().flex_none().px(12).pb(12).pt(6).gap(6)
       .child(h_flex().gap(8).items_end()
-        .child(div().flex_1().min_w(0).px(8).py(4).rounded(13).border(1).border_color(C.idle).child(Textarea.new(this.input).w_full()))
+        .child(div().flex_1().min_w(0).px(8).py(4).rounded(13).border(1).border_color(C.idle).child(Textarea.new(this.input).w_full().text_size(14)))
         .child(button("send", busy ? "Sending…" : "Send", (_e, cx) => this.send(this.input.value(), cx), { bg: C.card, fg: C.ink })))
       .when(this.note?.address === a.address, (el) => el.child(div().px(8).whitespace_normal().text_size(12.5).text_color(C.amber).child(this.note?.text ?? "")));
   }

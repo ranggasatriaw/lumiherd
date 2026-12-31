@@ -35,7 +35,7 @@ export class Results {
           .when(Boolean(f.port), (el) => el.child(button(`page-${id}`, "Open page", (_e, cx) => cx.open_url(`http://localhost:${f.port}`))))
           .when(Boolean(f.pr), (el) => el.child(button(`pr-${id}`, "View PR", (_e, cx) => cx.open_url(f.pr.url), f.port ? plain : undefined)))
           .child(button(`read-${id}`, "Open", () => select(id), plain)))
-        .child(h_flex().gap(8).flex_wrap()
+        .child(h_flex().ml(-6).gap(8).flex_wrap()
           .child(link(`seen-${id}`, "Mark as seen", () => move(a, "idle")))
           .child(link(`unread-${id}`, "Mark as unread", () => move(a, "needs")))));
   }

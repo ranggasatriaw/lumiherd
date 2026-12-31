@@ -22,7 +22,7 @@ export class Needs {
         .child(div().flex_none().max_w(190).truncate().text_size(13).child(`${projectOf(a)} · ${when(a)}`)))
       .when(Boolean(ask), (el) => el.child(div().max_h(66).overflow_hidden().whitespace_normal().text_size(14.5).line_height("22px").child(textOf(ask))))
       .when(Boolean(f.pr), (el) => el.child(div().text_size(13).child(prText(f.pr))))
-      .child(h_flex().gap(8).items_center()
+      .child(h_flex().mt(4).gap(8).items_center()
         .child(button(`need-open-${a.address}`, "Open", () => (blocked ? openTerminal(a.address) : select(a.address))))
         .when(!blocked, (el) => el.child(link(`need-done-${a.address}`, "Mark as finished", () => move(a, "finished")))));
   }
