@@ -15,7 +15,7 @@ import { nextEnded, settled, merged } from "./board.js";
 import { prUrlOf, slugOf, prLine, checksText, parseServers, serverFor } from "./facts.js";
 import { readPlans, sessionOf } from "./plan-store.js";
 import { shExec } from "./sh.js";
-import { showing } from "./ui.js";
+import { showing, selected } from "./ui.js";
 
 const PR_FIELDS = "number,title,url,state,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup";
 const PICTURES = "data/lumify";
@@ -68,6 +68,11 @@ export class Collector {
     cx.timer.every(5000, (cx) => this.once(cx, "info", () => this.loadInfo()));
     cx.timer.every(10000, (cx) => { if (this.boardShows()) this.once(cx, "servers", () => this.loadServers()); });
     cx.timer.every(15000, (cx) => { if (this.boardShows()) this.once(cx, "prs", () => this.refreshPrs()); });
+    // A working agent's Summary follows what it says.
+    cx.timer.every(10000, (cx) => {
+      const a = this.boardShows() && showing("agent-body") === "summary" ? selected() : null;
+      if (a?.status === "working") this.once(cx, `turn ${a.address}`, () => this.read(a.address));
+    });
     cx.timer.every(120000, (cx) => { if (this.boardShows()) this.once(cx, "mine", () => this.loadMine()); });
     this.once(cx, "info", () => this.loadInfo());
     this.once(cx, "servers", () => this.loadServers());

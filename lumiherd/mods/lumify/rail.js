@@ -2,13 +2,12 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, spaces, run, openOverlay, shared, setShared, window } from "herdr";
-import { C, icon, showing, isPrivate, ended, everywhere } from "./ui.js";
+import { C, DOT, icon, showing, isPrivate, ended, everywhere } from "./ui.js";
 import { cardOf } from "./board.js";
 import { hidden } from "./facts.js";
 import { Collector } from "./collect.js";
 
 const page = (id) => run("layout.select", { stack: "pages", child: id });
-const DOT = { needs: C.amber, working: C.blue, finished: C.card, idle: C.idle };
 
 export class Brand {
   render() {

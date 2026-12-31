@@ -4,7 +4,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { agents, terminals, focused, layout, run, shared, setShared, window } from "herdr";
 import { agentTask } from "./agent-name.js";
-import { cards } from "./board.js";
+import { cards, mark } from "./board.js";
 import { hidden } from "./facts.js";
 
 export const C = {
@@ -13,10 +13,14 @@ export const C = {
   light: "#f4f1f6", quiet: "#cfc9d6", faint: "#a49dad", rail: "#2c2733",
 };
 
+// A dot per agent, by the card it's in.
+export const DOT = { needs: C.amber, working: C.blue, finished: C.card, idle: C.idle };
+
 export const find = (n, id) => (!n ? null : n.id === id ? n : (n.children ?? []).map((c) => find(c, id)).find(Boolean) ?? null);
 export const showing = (stack) => find(layout(), stack)?.active ?? null;
 export const isPrivate = () => Boolean(shared("lumiherd.private"));
 export const stop = (_e, cx) => cx.stop_propagation();
+export const HERE = () => ({ macos: "This Mac", windows: "This PC" })[window()?.platform] ?? "This computer";
 export const machineOf = (address) => (address.includes("/") ? address.split("/")[0] : "");
 
 // The tab's name when someone gave it one, else what its session is about.
@@ -45,8 +49,17 @@ export function board() {
   return cards(agents().filter((a) => m === null || machineOf(a.address) === m), ended());
 }
 
+export const when = (a) => ago(ended()[a.address]?.at ?? a.since);
+export const prText = (pr) => `PR #${pr.number} · ${pr.checks || pr.label.toLowerCase()}`;
+export function move(a, place) {
+  setShared("lumify.ended", mark(ended(), a, place, Date.now()));
+  // Marked unread from Idle, its reply may never have been read.
+  if (place === "needs") setShared("lumify.read", { address: a.address, at: Date.now() });
+}
+
+// The agent card's. Its Terminal shows Herdr's chosen agent, so then it's that one.
 export function selected() {
-  const all = agents(), at = shared("lumify.selected");
+  const all = agents(), at = (showing("agent-body") === "terminal" && focused()?.agent) || shared("lumify.selected");
   const b = board();
   return all.find((a) => a.address === at) ?? b.needs[0] ?? b.working[0] ?? b.finished[0] ?? b.idle[0] ?? null;
 }
