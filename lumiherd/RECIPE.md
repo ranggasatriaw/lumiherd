@@ -189,6 +189,25 @@ Left to right. All colours are theme names (`canvas`, `chrome`, `background`,
 - **Art:** lucide-style 24px stroke icons (bot, subagent, cpu, clock, github,
   pull-request, log, sync, timeline, handoff) and `qwen.svg`.
 
+## Lumify, the second layout
+A board to see agents from above instead of watching their terminals. Switch with
+the layout picker in Herdr's Settings or `herdr-app do layout.switch '{"name":"lumify"}'`;
+the panel icon beside its name goes back to Lumiherd.
+
+- **Needs you:** agents Herdr says are blocked, then turns whose reply ended with a
+  question or that you marked unread.
+- **Working | Idle:** the current plan-progress step of each, else your last prompt.
+- **Finished | Pull requests:** the picture it sent, the reply's first sentence, its pull
+  request, and its page when a dev server runs in its folder (not on Windows).
+- **The agent card:** Summary (reply, steps, a box to write to it) or its real Terminal.
+  Only opening the terminal makes Herdr count an agent as looked at.
+
+Shared keys: `lumify.ended` (the turns that ended and where each is), `lumify.agents` and
+`lumify.prs` (what the cards show), `lumify.selected`, `lumify.machine`, `lumify.read`.
+It uses `claude-info.py` and `prompts.py` from Lumiherd's mods, the `lumiherd-usage` and
+`lumi-pet` blocks, and Lumiherd's New agent and close dialogs. It runs only while its layout
+is shown: what finishes in Lumiherd appears if Herdr still says `done`.
+
 ## Watch out
 
 - On macOS, merge `keys.macos.json` instead (Cmd where macOS expects it); Ctrl+Tab stays, since macOS keeps Cmd+Tab for switching apps.

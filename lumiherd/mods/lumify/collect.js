@@ -152,7 +152,10 @@ export class Collector {
     return large ? { small, large } : null;
   }
 
-  async loadInfo() {
+  // A turn that ends while this runs waits for the same answer.
+  loadInfo() { return (this.loading ??= this.readInfo().finally(() => { this.loading = null; })); }
+
+  async readInfo() {
     const ready = new Set(machines().filter((m) => m.layout === "ready").map((m) => m.name ?? "")), claude = agents().filter(isClaude);
     this.script ??= await readTextFile(`${appHome()}/mods/lumiherd/claude-info.py`);
     for (const key of new Set(claude.map((a) => split(a.address)[0] ?? ""))) {

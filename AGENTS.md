@@ -31,6 +31,9 @@ Windows PC), so every change has to work on both.
   `lumiherd-usage` (sidebar usage rows), `lumiherd-usages` (Usages panel),
   `lumiherd-tasks`, `lumiherd-servers`, `lumi-pet`, `lumiherd-tabs` (tab bar and
   panel buttons), `lumiherd-options` (Options and Help), and more.
+- `lumiherd/layouts/lumify.json` and `lumiherd/mods/lumify/`: Lumify, a second layout
+  beside Lumiherd: a board of what agents need, do and finished. One mod, a file per
+  part; it reads its own data (`collect.js`) and changes nothing in Lumiherd.
 - `lumiherd/layouts/lumiherd.json`: the blocks. The right panel is the
   `panel-body` stack; each panel is a block in it.
 - `pasang.sh` / `pasang.ps1`: copy layouts and mods into `~/.config/herdr-app`;
