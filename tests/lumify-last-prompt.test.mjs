@@ -30,3 +30,16 @@ test("last_prompt.py: a prompt just sent has no reply yet", { skip: !py && "need
 test("last_prompt.py: a note Claude Code added after the reply isn't a prompt", { skip: !py && "needs python" }, () => {
   assert.equal(last(user("one"), said("First."), user("<some-note/>\nThe conversation was summarized")).reply, "First.");
 });
+
+test("last_prompt.py: a turn longer than the part read first is still found whole", { skip: !py && "needs python" }, () => {
+  const tool = { type: "user", timestamp: "2026-12-31T12:00:01Z", message: { content: [{ type: "tool_result", content: "é".repeat(1_000_000) }] } };
+  const p = last(user("one"), said("First."), user("two"), ...Array(5).fill(tool), said("Second."));
+  assert.deepEqual([p.text, p.reply], ["two", "Second."]);
+});
+
+test("last_prompt.py: a message queued while the agent works isn't its prompt", { skip: !py && "needs python" }, () => {
+  const tool = { type: "user", timestamp: "2026-12-31T12:00:01Z", message: { content: [{ type: "tool_result", content: "x".repeat(1_000_000) }] } };
+  const queued = { type: "attachment", timestamp: "2026-12-31T12:00:02Z", attachment: { type: "queued_command", prompt: "also this" } };
+  const p = last(user("one"), said("First."), user("two"), ...Array(5).fill(tool), queued, said("Second."));
+  assert.deepEqual([p.text, p.also.map((a) => a.text), p.reply], ["two", ["also this"], "Second."]);
+});
