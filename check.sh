@@ -30,6 +30,10 @@ for f in lumiherd/mods/*/plan-store.js; do
   cmp -s "$f" lumiherd/mods/lumiherd/plan-store.js || bad "$f differs from lumiherd/mods/lumiherd/plan-store.js (copy it over)"
 done
 
+for f in lumiherd/mods/*/agent-name.js; do
+  cmp -s "$f" lumiherd/mods/lumiherd/agent-name.js || bad "$f differs from lumiherd/mods/lumiherd/agent-name.js (copy it over)"
+done
+
 # JSON: valid, and without the BOM PowerShell 5 writes (Herdr can't read it).
 for f in $(find . -name '*.json' -not -path './.git/*' -not -path '*/node_modules/*'); do
   if [ "$(head -c 3 "$f" | od -An -tx1 | tr -d ' \n')" = "efbbbf" ]; then bad "BOM in $f"; continue; fi
