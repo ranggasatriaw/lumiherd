@@ -15,10 +15,12 @@ export class Results {
 
   render() {
     const list = board().finished, prs = shared("lumify.prs") ?? { list: [], error: null };
-    const items = this.tab === "finished" ? list.map((a) => this.item(a)) : prs.error ? [] : prs.list.map((p) => this.pr(p));
+    const items = this.tab === "finished" ? list.map((a) => this.item(a)) : prs.list.map((p) => this.pr(p));
+    const none = this.tab === "finished" ? "Nothing finished yet." : prs.error ?? (shared("lumify.prs") ? "You have no open pull requests here." : "Asking GitHub…");
     return v_flex().size_full().min_h(0).text_color(C.ink)
       .child(h_flex().flex_none().px(10).pt(10).pb(6).child(tabs("results", [["finished", `Finished ${list.length}`], ["prs", `Pull requests ${prs.list.length}`]], this.tab, (t, cx) => { this.tab = t; cx.notify(); })))
-      .when(!items.length, (el) => el.child(empty(this.tab === "finished" ? "Nothing finished yet." : prs.error ?? "You have no open pull requests here.")))
+      .when(!items.length, (el) => el.child(empty(none)))
+      .when(items.length > 0 && this.tab === "prs" && Boolean(prs.error), (el) => el.child(div().flex_none().px(18).pb(6).whitespace_normal().text_size(13).text_color(C.soft).child(prs.error)))
       .when(items.length > 0, (el) => el.child(v_flex().id("results-list").flex_1().min_h(0).overflow_y_scrollbar().px(18).pb(14).gap(12).children(items)));
   }
 

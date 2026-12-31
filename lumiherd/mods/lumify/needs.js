@@ -3,7 +3,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { C, title, empty, button, link, board, factsOf, nameOf, projectOf, textOf, when, prText, move, select, openTerminal } from "./ui.js";
-import { lastParagraph } from "./board.js";
+import { ending } from "./board.js";
 
 export class Needs {
   render() {
@@ -15,7 +15,7 @@ export class Needs {
 
   item(a) {
     const f = factsOf(a.address), blocked = a.status === "blocked";
-    const ask = (!blocked && lastParagraph(f.reply)) || f.prompt || "";
+    const ask = (!blocked && ending(f.reply)) || f.prompt || "";
     return v_flex().id(`need-${a.address}`).flex_none().pt(10).gap(5).border_t(1).border_color(C.amberLine)
       .child(h_flex().gap(12).items_center()
         .child(div().flex_1().min_w(0).truncate().text_size(16).font_bold().child(nameOf(a)))

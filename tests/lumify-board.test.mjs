@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asksYou, lastParagraph, firstSentence, nextEnded, settled, mark, merged, cardOf, cards } from "../lumiherd/mods/lumify/board.js";
+import { asksYou, lastParagraph, ending, firstSentence, nextEnded, settled, mark, merged, cardOf, cards } from "../lumiherd/mods/lumify/board.js";
 
 const ag = (address, status, since = 100) => ({ address, status, since });
 const ready = () => true;
 const step = (ended, agents, was = {}, more = {}) => nextEnded(ended, { agents, was, ready, now: 1000, ...more });
 
 test("asksYou: the last paragraph ends with a question mark", () => {
-  for (const s of ["Done.\n\nWant me to open the PR?", "**Lanjut?**", "Buka PR ya? 🙂", "Pick one:\n\n\"A or B?\"", "Ready (now?)"]) assert.equal(asksYou(s), true, s);
+  for (const s of ["Done.\n\nWant me to open the PR?", "**Lanjut?**", "Buka PR ya? 🙂", "Pick one:\n\n\"A or B?\"", "Ready (now?)",
+    "Lanjut? 👍🏽", "Lanjut? :)", "Lanjut？", "Lanjut?\n\n🙂", "Lanjut?\n\n---"]) assert.equal(asksYou(s), true, s);
   for (const s of [null, "", "Why? Because it was slow.", "Shall I?\n\nI'll wait.", "All done."]) assert.equal(asksYou(s), false, String(s));
 });
 
@@ -15,6 +16,14 @@ test("lastParagraph and firstSentence read as plain text", () => {
   assert.equal(lastParagraph("One.\n\n**Buka PR?**"), "Buka PR?");
   assert.equal(firstSentence("## Result\n\nAll `48` tests pass. PR is open."), "All 48 tests pass.");
   assert.equal(firstSentence("Version 2.1.348 is out. Good."), "Version 2.1.348 is out.");
+});
+
+test("ending: a long last paragraph's last sentences, so its question shows", () => {
+  const long = `${"This sentence only explains the background of it. ".repeat(8)}Shall I go on?`;
+  assert.ok(ending(long).endsWith("Shall I go on?"));
+  assert.ok(ending(long).length <= 200);
+  assert.equal(ending("Short one. Go on?"), "Short one. Go on?");
+  assert.equal(ending(`${"x".repeat(300)}?`), `${"x".repeat(300)}?`);
 });
 
 test("a turn that ends is read first, then placed", () => {

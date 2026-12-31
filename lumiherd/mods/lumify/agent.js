@@ -3,7 +3,7 @@
 // follows Herdr's chosen agent (openTerminal chooses it).
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
-import { agents, focused, hc, run, settings, setShared } from "herdr";
+import { agents, focused, hc, run, settings, shared, setShared } from "herdr";
 import { C, icon, showing, selected, select, openTerminal, factsOf, nameOf, projectOf, textOf, machineOf, isPrivate, button, HERE } from "./ui.js";
 import { hidden } from "./facts.js";
 
@@ -53,12 +53,17 @@ export class Summary {
     this.input = TextareaState.new({ placeholder: "Message this agent", rows: 1 });
     this.input.set_auto_grow(1, 5);
     this.typed = ["", ""]; // the box's last two texts: Enter's own new line is in the newest
-    this.input.on("change", () => { const v = this.input.value(); if (v !== this.typed[1]) this.typed = [this.typed[1], v]; });
+    this.input.on("change", () => {
+      const v = this.input.value();
+      if (v !== this.typed[1]) this.typed = [this.typed[1], v];
+      // Written to an agent the card picked by itself: now it's chosen, so the card stays.
+      if (v.trim() && this.boxFor && shared("lumify.selected") !== this.boxFor) setShared("lumify.selected", this.boxFor);
+    });
     this.input.on("submit", (e, cx) => { if (!e?.shift) this.send(this.beforeEnter(), cx); });
     this.boxFor = null;    // the agent the text in the box is for
     this.drafts = {};      // address -> its unsent text
     this.note = null;      // { address, text }
-    this.sending = null;
+    this.sending = new Set();
     this.asked = null;
   }
 
@@ -80,14 +85,17 @@ export class Summary {
 
   send(text, cx) {
     const to = this.boxFor;
-    if (!to || this.sending || !text.trim()) return;
-    this.sending = to; this.note = null; cx.notify();
+    if (!to || !text.trim()) return;
+    if (this.sending.has(to)) return this.put(text);
+    this.sending.add(to); this.note = null; this.put(""); cx.notify();
     cx.spawn(async (cx) => {
       const why = await sendTo(to, text.trim());
-      this.sending = null;
-      const left = why ? text : "";
-      if (this.boxFor === to) this.put(left); else this.drafts[to] = left;
-      this.note = why ? { address: to, text: why } : null;
+      this.sending.delete(to);
+      if (why) {
+        const back = (since) => (since ? `${text}\n${since}` : text);
+        if (this.boxFor === to) this.put(back(this.input.value())); else this.drafts[to] = back(this.drafts[to]);
+        this.note = { address: to, text: why };
+      }
       cx.notify();
     });
   }
@@ -118,7 +126,7 @@ export class Summary {
   }
 
   box(a) {
-    const busy = this.sending === a.address;
+    const busy = this.sending.has(a.address);
     return v_flex().flex_none().px(12).pb(12).pt(6).gap(6)
       .child(h_flex().gap(8).items_end()
         .child(div().flex_1().min_w(0).px(8).py(4).rounded(13).border(1).border_color(C.idle).child(Textarea.new(this.input).w_full().text_size(14)))

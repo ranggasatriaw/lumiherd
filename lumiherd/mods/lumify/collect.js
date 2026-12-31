@@ -2,16 +2,16 @@
 // it always shows) and put in shared, each only when it changed:
 //   lumify.ended   the turns that ended, by agent (board.js)
 //   lumify.agents  { [address]: { prompt, folder, transcript, steps: [{ title, state }] | null,
-//                  reply, screen, picture: { small, large } | null,
+//                  reply, screen, picture: { small, large, from } | null,
 //                  pr: { url, number, label, tone, checks } | null, port } }
 //   lumify.prs     { list: [{ title, ref, url, label, tone }], error: string | null }
 // From: lumiherd/claude-info.py (prompt, folder, transcript) and lumiherd-prompts/prompts.py
-// (reply, links, pictures; last_prompt.py takes the last), both sent to the agent's computer as text; plan-progress's
-// store (steps); hc read for CLIs without a transcript; git there and gh here (pull
+// (reply, pictures; last_prompt.py takes the last), both sent to the agent's computer as
+// text; plan-progress's store (steps); hc read for CLIs without a transcript; git there and gh here (pull
 // requests); lsof here (servers). Nothing is read while the window is hidden, and a turn
 // that ends then waits, so a question isn't filed as finished unread.
 import { exec, hc, readTextFile, agents, machines, spaces, terminals, shared, setShared, window, home, appHome, checking } from "herdr";
-import { nextEnded, settled, merged } from "./board.js";
+import { nextEnded, missing, settled, merged } from "./board.js";
 import { prUrlOf, slugOf, prLine, checksText, parseServers, serverFor } from "./facts.js";
 import { readPlans, sessionOf } from "./plan-store.js";
 import { shExec } from "./sh.js";
@@ -20,6 +20,7 @@ import { showing, selected } from "./ui.js";
 const PR_FIELDS = "number,title,url,state,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup";
 const PICTURES = "data/lumify";
 const REPLY_MAX = 12000;
+const GONE_AFTER = 30000; // an agent missing this long was closed
 
 const split = (address) => (address.includes("/") ? address.split("/") : [null, address]);
 const isClaude = (a) => a.app === "claude-code" || a.program?.key === "claude";
@@ -45,10 +46,12 @@ export class Collector {
   constructor() {
     this.was = {};      // each agent's status at the last tick
     this.info = {};     // address -> { prompt, folder, transcript, steps }
-    this.turns = {};    // address -> { reply, links, picture, screen }
+    this.turns = {};    // address -> { reply, pr (the link in its reply), picture, screen }
     this.prs = {};      // address -> its pull request, or null
     this.tried = {};    // address -> { since, at }: when a turn's reply was first looked for
     this.prAt = {};     // address -> when its pull request was last asked about
+    this.lost = {};     // address -> since when an ended turn's agent is missing (board.js)
+    this.mineAt = 0;    // when your pull requests were last asked for
     this.homes = {};    // machine -> its home folder
     this.servers = [];
     this.busy = {};
@@ -66,7 +69,7 @@ export class Collector {
       const a = this.boardShows() && showing("agent-body") === "summary" ? selected() : null;
       if (a?.status === "working") this.once(cx, `turn ${a.address}`, () => this.read(a.address));
     });
-    cx.timer.every(120000, (cx) => { if (this.boardShows()) this.once(cx, "mine", () => this.loadMine()); });
+    cx.timer.every(5000, (cx) => { if (this.boardShows() && Date.now() - this.mineAt >= 120000) this.once(cx, "mine", () => this.loadMine()); });
     this.once(cx, "info", () => this.loadInfo());
     this.once(cx, "servers", () => this.loadServers());
     this.once(cx, "mine", () => this.loadMine());
@@ -84,10 +87,10 @@ export class Collector {
   }
 
   tick(cx) {
-    const list = agents(), states = new Map(machines().map((m) => [m.name ?? "", m.layout]));
-    // A computer that's no longer listed was removed: its agents are gone too.
-    const ready = (address) => { const s = states.get(split(address)[0] ?? ""); return s === undefined || s === "ready"; };
-    publish("lumify.ended", nextEnded(shared("lumify.ended") ?? {}, { agents: list, was: this.was, ready, now: Date.now() }));
+    const list = agents(), now = Date.now();
+    this.lost = missing(this.lost, shared("lumify.ended") ?? {}, list, machines(), now);
+    const ready = (address) => now - (this.lost[address] ?? now) >= GONE_AFTER;
+    publish("lumify.ended", nextEnded(shared("lumify.ended") ?? {}, { agents: list, was: this.was, ready, now }));
     this.was = { ...this.was, ...Object.fromEntries(list.map((a) => [a.address, a.status])) };
     if (!window()?.visible) return;
     for (const a of list) if ((shared("lumify.ended") ?? {})[a.address]?.place === "reading") this.settle(cx, a);
@@ -99,43 +102,50 @@ export class Collector {
   }
 
   // The reply can reach the transcript a moment after the agent stops: a second first,
-  // then again until there is one, for five seconds.
+  // then again until there is one, for five seconds. One that can't be read by then
+  // still finished.
   settle(cx, a) {
     const { since } = shared("lumify.ended")[a.address];
     if (this.tried[a.address]?.since !== since) this.tried[a.address] = { since, at: Date.now() };
-    const waited = Date.now() - this.tried[a.address].at;
-    if (waited < 1000) return;
+    const from = this.tried[a.address].at;
+    if (Date.now() - from < 1000) return;
     this.once(cx, `turn ${a.address}`, async () => {
-      await this.read(a.address);
-      const reply = this.turns[a.address]?.reply ?? null, ended = shared("lumify.ended") ?? {};
-      if (ended[a.address]?.since !== since || (!reply && isClaude(a) && waited < 5000)) return;
+      const turn = await this.read(a.address).catch(() => null);
+      const ended = shared("lumify.ended") ?? {}, reply = turn?.reply ?? null;
+      const known = reply || (turn && !isClaude(a));
+      if (ended[a.address]?.since !== since || (!known && Date.now() - from < 5000)) return;
+      this.turns[a.address] = turn ?? { reply: null, pr: null, picture: null, screen: null };
+      this.prs[a.address] = null;
       this.publish();
       publish("lumify.ended", settled(ended, a.address, reply));
       await this.loadPr(a.address);
     });
   }
 
+  // The agent's last turn, or null when it can't be read.
   async read(address) {
     const a = agents().find((x) => x.address === address);
-    if (!a) return;
+    if (!a) return null;
     const [m] = split(address);
     if (!isClaude(a)) {
       const r = await hc(["read", address, "--lines", "40"]).catch(() => null);
-      if (r?.code === 0) this.turns[address] = { reply: null, links: [], picture: null, screen: r.stdout.trimEnd() };
-      return;
+      return r?.code === 0 ? (this.turns[address] = { reply: null, pr: null, picture: null, screen: r.stdout.trimEnd() }) : null;
     }
     if (!this.info[address]?.transcript) await this.loadInfo();
     const path = this.info[address]?.transcript;
-    if (!path) return;
+    if (!path) return null;
     this.reader ??= await readTextFile(`${appHome()}/mods/lumiherd-prompts/prompts.py`);
     this.lastPrompt ??= await readTextFile(`${appHome()}/mods/lumify/last_prompt.py`);
     const r = await python(["-c", this.lastPrompt, this.reader, path], m);
     const last = json(r?.stdout);
-    if (!last) return;
-    this.turns[address] = { reply: (last.reply ?? "").slice(0, REPLY_MAX) || null, links: last.links ?? [], picture: m ? null : await this.pictureOf(last.pictures?.at(-1)?.path), screen: null };
+    if (!last) return null;
+    const picture = m ? null : await this.pictureOf(last.pictures?.at(-1)?.path, (shared("lumify.agents") ?? {})[address]?.picture);
+    return (this.turns[address] = { reply: (last.reply ?? "").slice(0, REPLY_MAX) || null, pr: prUrlOf(last.reply), picture, screen: null });
   }
 
-  async pictureOf(path) {
+  // Agents' screenshots often sit in temporary folders: once the file is gone, the
+  // copies made before stay.
+  async pictureOf(path, old) {
     if (!path) return null;
     const copy = async (side) => {
       const r = await python(["-I", `${appHome()}/mods/lumify/pictures.py`, `${appHome()}/${PICTURES}`, String(side), path]).catch(() => null);
@@ -143,7 +153,7 @@ export class Collector {
       return name ? `${PICTURES}/${name}` : null;
     };
     const small = await copy(360), large = small && await copy(1000);
-    return large ? { small, large } : null;
+    return large ? { small, large, from: path } : old?.from === path ? old : null;
   }
 
   // A turn that ends while this runs waits for the same answer.
@@ -170,7 +180,7 @@ export class Collector {
   // The pull request the turn named, else its branch's.
   async loadPr(address) {
     this.prAt[address] = Date.now();
-    const [m] = split(address), url = prUrlOf(this.turns[address]?.links);
+    const [m] = split(address), url = this.turns[address]?.pr;
     let pr = null;
     if (url) pr = json((await exec("gh", ["pr", "view", url, "--json", PR_FIELDS]))?.stdout);
     else {
@@ -194,25 +204,33 @@ export class Collector {
     for (const [address, e] of Object.entries(shared("lumify.ended") ?? {})) {
       if ((e.place !== "needs" && e.place !== "finished") || Date.now() - (this.prAt[address] ?? 0) < 60000) continue;
       if (!agents().some((a) => a.address === address)) continue;
-      // After a restart the turn's links aren't here yet, and they name its pull request.
+      // After a restart the turn isn't here yet, and its reply may name its pull request.
       if (!this.turns[address]) await this.read(address).catch(() => {});
       await this.loadPr(address).catch(() => {});
     }
   }
 
-  // Your open pull requests in the open spaces' repos.
+  // Your open pull requests in the open spaces' repos; on another computer git is asked
+  // only where an agent runs. A repo GitHub doesn't answer for keeps its list.
   async loadMine() {
+    const open = spaces();
+    if (!open.length) return;
+    this.mineAt = Date.now();
+    const busy = new Set(agents().map((a) => split(a.address)[0])), ready = new Set(machines().filter((m) => m.layout === "ready").map((m) => m.name));
     const slugs = new Set();
-    for (const s of spaces()) {
+    for (const s of open) {
+      if (s.machine && !(busy.has(s.machine) && ready.has(s.machine))) continue;
       const slug = s.folder && slugOf(await git(["remote", "get-url", "origin"], s.folder, s.machine));
       if (slug) slugs.add(slug);
     }
-    const list = [];
+    const list = [], had = shared("lumify.prs")?.list ?? [];
+    let error = null;
     for (const slug of slugs) {
       const r = await exec("gh", ["pr", "list", "--repo", slug, "--author", "@me", "--state", "open", "--json", PR_FIELDS]).catch(() => null);
-      if (!r) return publish("lumify.prs", { list: [], error: "Pull requests need GitHub's command line tool, gh." });
-      if (r.code !== 0) {
-        if (/auth login|not logged/i.test(r.stderr ?? "")) return publish("lumify.prs", { list: [], error: "gh is signed out. Run gh auth login in a terminal." });
+      if (r?.code !== 0) {
+        error ??= !r ? "GitHub's command line tool, gh, didn't run. Is it installed?"
+          : /auth login|not logged/i.test(r.stderr ?? "") ? "gh is signed out. Run gh auth login in a terminal." : "GitHub didn't answer, so this may be out of date.";
+        list.push(...had.filter((p) => p.url.toLowerCase().startsWith(`https://github.com/${slug}/`.toLowerCase())));
         continue;
       }
       for (const pr of json(r.stdout) ?? []) {
@@ -220,7 +238,7 @@ export class Collector {
         list.push({ title: pr.title, ref: `${slug.split("/")[1]} #${pr.number}`, url: pr.url, label, tone });
       }
     }
-    publish("lumify.prs", { list, error: null });
+    publish("lumify.prs", { list, error });
   }
 
   async loadServers() {
@@ -232,9 +250,10 @@ export class Collector {
   }
 
   publish() {
-    const out = {};
+    const out = {}, before = shared("lumify.agents") ?? {};
+    for (const k of Object.keys(shared("lumify.ended") ?? {})) if (before[k]) out[k] = before[k];
     for (const a of agents()) {
-      const i = this.info[a.address], t = this.turns[a.address], old = (shared("lumify.agents") ?? {})[a.address];
+      const i = this.info[a.address], t = this.turns[a.address], old = before[a.address];
       const folder = this.folderOf(a.address);
       out[a.address] = {
         prompt: i?.prompt ?? old?.prompt ?? null, folder, transcript: i?.transcript ?? null, steps: i ? i.steps : old?.steps ?? null,

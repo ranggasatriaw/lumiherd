@@ -1,8 +1,8 @@
 // Facts the cards show, worked out from what gh, git and lsof print, and the aliases of
 // privacy mode. No Herdr here, so tests/lumify-facts.test.mjs can run it.
 
-const PR = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/;
-export const prUrlOf = (links) => (links ?? []).map((l) => PR.exec(l)?.[0]).filter(Boolean).pop() ?? null;
+// Only the reply's own words: a tool can print any repo's pull requests.
+export const prUrlOf = (reply) => (reply ?? "").match(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g)?.pop() ?? null;
 
 // SSH aliases such as github-work stand for github.com (their real host is in ~/.ssh/config).
 const REMOTE = /^(?:(?:https?|git|ssh):\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/|git@([^:/]+):)([^/]+\/[^/]+?)(?:\.git)?\/?$/;
@@ -38,6 +38,7 @@ export function prLine(pr) {
   if (running) return is("Checks running", "wait");
   if (pr.mergeStateStatus === "BEHIND") return is("Behind", "wait");
   if (pr.reviewDecision === "REVIEW_REQUIRED" || pr.mergeStateStatus === "BLOCKED") return is("In review", "wait");
+  if (pr.mergeStateStatus === "UNKNOWN") return is("Checking", "wait");
   return is("Ready to merge", "good");
 }
 

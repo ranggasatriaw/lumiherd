@@ -8,11 +8,20 @@ const plain = (text) => text
   .replace(/\s+/g, " ").trim();
 
 const paragraphs = (reply) => (reply ?? "").split(/\n\s*\n/).filter((p) => p.trim());
+const words = (p) => /[\p{L}\p{N}]/u.test(p);
 
-export const lastParagraph = (reply) => plain(paragraphs(reply).pop() ?? "");
+// A line or an emoji alone after it isn't one.
+export const lastParagraph = (reply) => plain(paragraphs(reply).filter(words).pop() ?? "");
 
-// "Lanjut? 🙂", "(now?)" and "A or B?" in quotes are questions too.
-export const asksYou = (reply) => lastParagraph(reply).replace(/[\s"'”’»)\]\p{Extended_Pictographic}\u200d\ufe0f]+$/u, "").endsWith("?");
+// "Lanjut? 🙂", "Lanjut? :)", "(now?)" and "A or B?" in quotes are questions too.
+export const asksYou = (reply) => /[?？]$/.test(lastParagraph(reply).replace(/[\s"'”’»)\]:;\-\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f]+$/u, ""));
+
+// What fits a card's three lines, from the end: a question is a paragraph's last sentence.
+export function ending(reply, max = 200) {
+  const all = lastParagraph(reply).split(/(?<=[.!?])\s+/);
+  while (all.length > 1 && all.join(" ").length > max) all.shift();
+  return all.join(" ");
+}
 
 export function firstSentence(reply) {
   const all = paragraphs(reply);
@@ -24,7 +33,7 @@ export function firstSentence(reply) {
 // (its reply isn't read yet), "needs", "finished" or "idle" (seen). since: when Herdr
 // says its state last changed; a look at the agent leaves it alone, so a newer one is
 // a newer turn. prMerged: null until its pull request was asked about.
-// was: each agent's status the last time; ready(address): its computer's agents are known.
+// was: each agent's status the last time; ready(address): one that's missing was closed.
 export function nextEnded(ended, { agents, was, ready, now }) {
   const next = {};
   for (const a of agents) {
@@ -39,6 +48,18 @@ export function nextEnded(ended, { agents, was, ready, now }) {
   for (const [k, e] of Object.entries(ended)) if (!here.has(k) && !ready(k)) next[k] = e;
   const keys = Object.keys(next);
   return keys.length === Object.keys(ended).length && keys.every((k) => next[k] === ended[k]) ? ended : next;
+}
+
+// When each ended turn's agent was first missing though its computer is ready or no longer
+// listed. Right after Herdr starts all of them are, for a moment.
+export function missing(lost, ended, agents, machines, now) {
+  const here = new Set(agents.map((a) => a.address)), layouts = new Map(machines.map((m) => [m.name ?? "", m.layout]));
+  const out = {};
+  for (const k of Object.keys(ended)) {
+    const layout = layouts.get(k.includes("/") ? k.split("/")[0] : "");
+    if (!here.has(k) && (layout === undefined || layout === "ready")) out[k] = lost[k] ?? now;
+  }
+  return out;
 }
 
 export function settled(ended, address, reply) {

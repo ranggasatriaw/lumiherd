@@ -5,9 +5,10 @@ import { prUrlOf, slugOf, prLine, checksText, parseServers, serverFor, hidden } 
 const check = (conclusion, status = "COMPLETED") => ({ __typename: "CheckRun", status, conclusion });
 const open = (more) => ({ state: "OPEN", isDraft: false, mergeStateStatus: "CLEAN", reviewDecision: "", statusCheckRollup: [], ...more });
 
-test("prUrlOf: the last pull request, not issues or other links", () => {
-  assert.equal(prUrlOf(["https://github.com/o/r/pull/1", "https://x.dev", "https://github.com/o/r/pull/2/files", "https://github.com/o/r/issues/3"]), "https://github.com/o/r/pull/2");
-  assert.equal(prUrlOf([]), null);
+test("prUrlOf: the last pull request a reply names, not issues or other links", () => {
+  assert.equal(prUrlOf("[one](https://github.com/o/r/pull/1), https://x.dev, https://github.com/o/r/pull/2/files. https://github.com/o/r/issues/3"), "https://github.com/o/r/pull/2");
+  assert.equal(prUrlOf("No link."), null);
+  assert.equal(prUrlOf(null), null);
 });
 
 test("slugOf", () => {
@@ -25,6 +26,7 @@ test("prLine: the worst thing first", () => {
   assert.equal(label({ mergeStateStatus: "BEHIND" }), "Behind");
   assert.equal(label({ reviewDecision: "REVIEW_REQUIRED", mergeStateStatus: "BLOCKED" }), "In review");
   assert.equal(label({ isDraft: true }), "Draft");
+  assert.equal(label({ mergeStateStatus: "UNKNOWN" }), "Checking");
   assert.deepEqual(prLine({ state: "MERGED" }), { label: "Merged", tone: "plain", merged: true });
   assert.equal(prLine({ state: "CLOSED" }).label, "Closed");
 });
