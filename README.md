@@ -8,6 +8,10 @@ Forked from [Over9k](https://github.com/herunan/herdr-over9k) (MIT, by the Over9
 authors) at `193e9cc`, renamed and maintained here on its own. What it does and how
 it's built: [lumiherd/RECIPE.md](lumiherd/RECIPE.md).
 
+Beside it is **Lumify**, a second layout: a board that shows which agents need you, are
+working or finished, without watching their terminals. `pasang` installs both; switch
+with `herdr-app do layout.switch '{"name":"lumify"}'`.
+
 ## Install
 
 ```sh

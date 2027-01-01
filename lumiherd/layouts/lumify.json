@@ -1,0 +1,143 @@
+{
+  "id": "root",
+  "type": "row",
+  "title": "Lumify",
+  "preview": "layouts/lumify.svg",
+  "options": {
+    "pull_requests": {
+      "kind": "switch", "label": "Pull requests", "description": "Your open pull requests under Finished. Off: Finished gets the whole column.", "default": true,
+      "set": { "off": { "prs": { "hidden": true } } }
+    },
+    "usage": {
+      "kind": "switch", "label": "Usage", "description": "The limits of your plans, in the rail.", "default": true,
+      "set": { "off": { "usage": { "hidden": true } } }
+    },
+    "lumi": {
+      "kind": "switch", "label": "Lumi", "description": "Lumi in the rail.", "default": true,
+      "set": { "off": { "pet": { "hidden": true } } }
+    }
+  },
+  "theme": "graphite",
+  "ui_font": "Hanken Grotesk",
+  "colors": {
+    "background": "#17141b",
+    "chrome": "#17141b",
+    "canvas": "#17141b",
+    "surface": "#17141b",
+    "raised": "#2c2733",
+    "hover": "#2c2733",
+    "selected": "#3a3442",
+    "border": "#3a3442",
+    "foreground": "#f4f1f6",
+    "muted": "#cfc9d6",
+    "dim": "#a49dad",
+    "working": "#4da3f5",
+    "blocked": "#ffb52e"
+  },
+  "background": "#17141b",
+  "titlebar": "none",
+  "traffic_lights": [14, 18],
+  "terminal_padding": [8, 16],
+  "terminal_menu": "lumiherd-menu",
+  "resizable": false,
+  "children": [
+    {
+      "id": "rail-column",
+      "type": "column",
+      "size": { "px": 236 },
+      "resizable": false,
+      "children": [
+        { "id": "rail-head", "type": "block", "size": { "px": 52 }, "window_drag": true, "content": { "mod": "lumify", "props": { "part": "brand" } } },
+        { "id": "rail", "type": "block", "content": { "mod": "lumify", "props": { "part": "rail" } } },
+        { "id": "usage", "type": "block", "size": { "px": 150 }, "content": { "mod": "lumiherd-usage" } },
+        { "id": "pet", "type": "block", "size": { "px": 128 }, "content": { "mod": "lumi-pet" } },
+        { "id": "rail-foot", "type": "block", "size": { "px": 68 }, "content": { "mod": "lumify", "props": { "part": "foot" } } }
+      ]
+    },
+    {
+      "id": "frame",
+      "type": "column",
+      "padding": 10,
+      "children": [
+        {
+          "id": "pages",
+          "type": "stack",
+          "active": "board",
+          "children": [
+            {
+              "id": "board",
+              "type": "column",
+              "background": "#ebe8ed",
+              "radius": 22,
+              "padding": [12, 18],
+              "gap": 12,
+              "resizable": false,
+              "children": [
+                { "id": "board-head", "type": "block", "size": { "px": 52 }, "window_drag": true, "content": { "mod": "lumify", "props": { "part": "header" } } },
+                {
+                  "id": "board-cards",
+                  "type": "row",
+                  "gap": 12,
+                  "resizable": false,
+                  "children": [
+                    {
+                      "id": "board-left",
+                      "type": "column",
+                      "size": { "weight": 27 },
+                      "gap": 12,
+                      "resizable": false,
+                      "children": [
+                        { "id": "needs", "type": "block", "size": { "weight": 42 }, "background": "#ffb52e", "radius": 20, "content": { "mod": "lumify", "props": { "part": "needs" } } },
+                        { "id": "working", "type": "block", "size": { "weight": 58 }, "background": "#ffffff", "radius": 20, "content": { "mod": "lumify", "props": { "part": "working" } } }
+                      ]
+                    },
+                    {
+                      "id": "board-middle",
+                      "type": "column",
+                      "size": { "weight": 29 },
+                      "gap": 12,
+                      "resizable": false,
+                      "children": [
+                        { "id": "results", "type": "block", "size": { "weight": 42 }, "background": "#ffffff", "radius": 20, "content": { "mod": "lumify", "props": { "part": "results" } } },
+                        { "id": "prs", "type": "block", "size": { "weight": 58 }, "background": "#ffffff", "radius": 20, "content": { "mod": "lumify", "props": { "part": "prs" } } }
+                      ]
+                    },
+                    {
+                      "id": "agent",
+                      "type": "column",
+                      "size": { "weight": 44 },
+                      "background": "#17141b",
+                      "radius": 20,
+                      "resizable": false,
+                      "children": [
+                        { "id": "agent-head", "type": "block", "size": { "px": 64 }, "content": { "mod": "lumify", "props": { "part": "agent-head" } } },
+                        {
+                          "id": "agent-body",
+                          "type": "stack",
+                          "active": "summary",
+                          "children": [
+                            { "id": "summary", "type": "block", "content": { "mod": "lumify", "props": { "part": "summary" } } },
+                            { "id": "terminal", "type": "block", "content": { "agent": "focused" } }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "terminals",
+              "type": "column",
+              "resizable": false,
+              "children": [
+                { "id": "term-tabs", "type": "block", "size": { "px": 46 }, "window_drag": true, "content": { "mod": "lumify", "props": { "part": "tabs" } } },
+                { "id": "main", "type": "block", "content": { "tab": "active", "pane": { "background": "background", "border": { "width": 1, "color": "border" }, "focus": { "width": 1, "color": "accent" }, "radius": 10, "gap": 8, "lone": true } } }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
