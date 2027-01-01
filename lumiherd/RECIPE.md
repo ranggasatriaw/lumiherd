@@ -196,14 +196,25 @@ the panel icon beside its name goes back to Lumiherd.
 
 - **Needs you:** agents Herdr says are blocked, then turns whose reply ended with a
   question or that you marked unread.
-- **Working | Idle:** the current plan-progress step of each, else your last prompt.
-- **Finished | Pull requests:** the picture it sent, the reply's first sentence, its pull
-  request, and its page when a dev server runs in its folder (not on Windows).
-- **The agent card:** Summary (reply, steps, a box to write to it) or its real Terminal.
-  Only opening the terminal makes Herdr count an agent as looked at.
+- **Working | Idle:** the current plan-progress step of each, else your last prompt. With
+  nobody working it shows the idle ones.
+- **Finished:** the picture it sent, the reply's first sentence, its pull request, and its
+  page when a dev server runs in its folder (not on Windows).
+- **Pull requests:** your open ones in the open spaces' repos.
+- **The agent card:** Summary (picture, reply, steps, a box to write to it) or its real
+  Terminal. Only opening the terminal makes Herdr count an agent as looked at. A click on
+  a picture shows it over the whole window.
+- **Questions:** when Claude Code asks with options (AskUserQuestion), the Summary shows
+  them as buttons. The question is only on the terminal's screen until it's answered, so
+  `ask.js` reads it there (`hc read`) and `ask-card.js` presses the dialog's own keys
+  (`hc keys`), after looking that it still asks the same. Anything it can't read, permission
+  prompts, other CLIs and privacy mode get "Answer it in its terminal". A Claude Code update
+  that draws the dialog differently ends up there too: then `ask.js` needs a look.
+- **Settings:** the gear beside New agent opens Herdr's Settings › Look, where the layout's
+  own `options` (Pull requests, Usage, Lumi) are.
 
 Shared keys: `lumify.ended` (the turns that ended and where each is), `lumify.agents` and
-`lumify.prs` (what the cards show), `lumify.selected`, `lumify.machine`, `lumify.read`.
+`lumify.prs` (what the cards show), `lumify.asks` (the questions), `lumify.selected`, `lumify.machine`, `lumify.read`.
 It uses `claude-info.py` and `prompts.py` from Lumiherd's mods, the `lumiherd-usage` and
 `lumi-pet` blocks, and Lumiherd's New agent and close dialogs. It runs only while its layout
 is shown: what finishes in Lumiherd appears if Herdr still says `done`.

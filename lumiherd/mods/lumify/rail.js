@@ -1,4 +1,4 @@
-// The rail: the brand row, the pages with the open spaces, and New agent.
+// The rail: the brand row, the pages with the open spaces, New agent and Settings.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agents, spaces, run, openOverlay, shared, setShared, window } from "herdr";
@@ -45,9 +45,11 @@ export class Rail {
 
 export class Foot {
   render() {
-    return h_flex().size_full().px(10).pb(10).items_end().bg(C.ink)
-      .child(h_flex().id("lumify-new").w_full().h(44).items_center().justify_center().gap(8).rounded(14).bg(C.crimson).text_color(C.card).text_size(14.5).font_semibold().cursor_pointer()
+    return h_flex().size_full().px(10).pb(10).gap(8).items_end().bg(C.ink)
+      .child(h_flex().id("lumify-new").flex_1().h(44).items_center().justify_center().gap(8).rounded(14).bg(C.crimson).text_color(C.card).text_size(14.5).font_semibold().cursor_pointer()
         .hover((s) => s.opacity(0.9)).on_click(() => openOverlay({ mod: "lumiherd-new-menu", kind: "popup", width: 340, height: 640, props: { computer: true } }))
-        .child(svg("mods/lumiherd-footer/plus.svg").size(14)).child("New agent"));
+        .child(svg("mods/lumiherd-footer/plus.svg").size(14)).child("New agent"))
+      .child(h_flex().id("lumify-settings").size(44).flex_none().items_center().justify_center().rounded(14).bg(C.rail).text_color(C.light).tooltip("Settings").cursor_pointer()
+        .hover((s) => s.opacity(0.85)).on_click(() => run("app.settings", { section: "look" })).child(svg("mods/lumiherd-footer/settings.svg").size(17)));
   }
 }

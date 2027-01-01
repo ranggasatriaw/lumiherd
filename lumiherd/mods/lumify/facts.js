@@ -78,3 +78,10 @@ export function hidden(text, kind, on) {
   for (const c of String(text)) h = (h * 31 + c.codePointAt(0)) >>> 0;
   return `${kind === "agent" ? "Agent" : "Project"} ${LETTERS[h % LETTERS.length]}${LETTERS[Math.floor(h / LETTERS.length) % LETTERS.length]}`;
 }
+
+// A picture's box: as wide as there is room for, no taller than maxHeight, never enlarged.
+export function fit({ width, height }, maxWidth, maxHeight) {
+  if (!width || !height) return { width: maxWidth, height: maxHeight };
+  const k = Math.min(1, maxWidth / width, maxHeight / height);
+  return { width: Math.round(width * k), height: Math.round(height * k) };
+}

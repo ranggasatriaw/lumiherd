@@ -16,7 +16,7 @@ four fixed cards". The other two artboards are earlier versions.
 ## Goals
 - One look at the Board answers: who needs me, who is working and how far, what
   finished and is it good, without opening a terminal.
-- The four cards never move or change size. What grows scrolls inside its card.
+- The five cards never move or change size. What grows scrolls inside its card.
 - A finished result or a question stays on the Board until Rangga has dealt with it.
 - The terminal is one click away, at a fixed size.
 
@@ -27,10 +27,10 @@ four fixed cards". The other two artboards are earlier versions.
 - Screenshots taken by Lumify. Pictures are the ones agents send.
 - Pictures from agents on another computer (each computer's own Herdr shows its own).
 - Timeline, Pull requests and Usage pages in the rail. Pull requests are a tab in
-  the Results card; for the rest, a button in the rail switches to Lumiherd.
+  the Pull requests card; for the rest, a button in the rail switches to Lumiherd.
 - Keys of its own. Lumiherd's (Ctrl+Tab, Ctrl+Shift+W and X) go to its sidebar mod and
   do nothing here.
-- A dark Board, options of its own, and search.
+- A dark Board and search.
 
 ## Anti-goals
 - Changing how Lumiherd looks or works.
@@ -71,9 +71,10 @@ root (row)
 └── pages (stack)
     ├── board (column)
     │   ├── lumify {part: "header"}       "Board" and the computer filter
-    │   ├── row: needs | working          lumify {part: "needs"}, {part: "working"}
-    │   └── row: results | agent          lumify {part: "results"}, column "agent":
-    │                                       lumify {part: "agent-head"}
+    │   └── row of three columns, 27 : 29 : 44
+    │       ├── needs over working        42 : 58, lumify {part: "needs"}, {part: "working"}
+    │       ├── results over prs          42 : 58, lumify {part: "results"}, {part: "prs"}
+    │       └── agent                     lumify {part: "agent-head"}
     │                                       stack: summary (mod) | terminal (agent block)
     └── terminals (column)        lumify {part: "tabs"} + the active tab's panes
 ```
@@ -99,17 +100,17 @@ answer in) and **Mark as finished**.
 **Working N | Idle N** (tabs). Working: name, the current step, "Step 5 of 7" with
 one segment per step, and time. Steps come from plan-progress; an agent without
 them shows your last prompt, else its terminal title, and no segments. Idle: name,
-project, how long, and Mark as unread.
+project, how long, and Mark as unread. With nobody working, Idle shows by itself.
 
-**Finished N | Pull requests N** (tabs). Finished, newest first:
+**Finished N.** Newest first:
 - the last picture it sent since your last prompt, when there is one; a click shows
-  it large in the Summary
+  it over the whole window
 - name, project, when, and the first sentence of its reply
 - its pull request: number and checks (passed, running, failed)
 - **Open page** when a dev server runs in its folder, **View PR** when it has one, and
   **Mark as seen** and **Mark as unread**
 
-Pull requests: Rangga's open ones in the repos of the open spaces, with state
+**Pull requests N.** Rangga's open ones in the repos of the open spaces, with state
 (ready to merge, checks failed, changes asked, in review, draft).
 
 **The agent card.** Name, project, CLI, computer, and Summary | Terminal. It opens
@@ -118,6 +119,16 @@ For a CLI whose replies can't be read, the last lines of its screen instead of t
 reply. Terminal is the real one; there the box is gone, since you type in it. An
 expand button opens the agent's tab in Terminals: at 1440 px wide the card fits
 about 73 columns, which is under the usual 80.
+
+**Questions.** When a Claude Code agent waits on a question with options, a card with the
+question takes the message box's place: each option (its description under it) is a
+button, "1 of 3" when there are several, and a box for an answer of your own. One choice:
+a click answers and the next question shows. Several choices: click them, then Next. With
+more than one question the answers are shown before Submit answers. The question is read
+from the terminal's screen and answered with the dialog's own keys, only if the screen
+still asks the same. Permission prompts, other CLIs, a screen that can't be read and
+privacy mode keep "Answer it in its terminal". A question at the end of a reply is
+answered in the message box.
 
 Clicking an agent anywhere changes only this card. It also follows Herdr's own agent
 choice (`focused().agent`), so Lumi and the agent keys work.
@@ -155,13 +166,14 @@ Selecting an agent for its Summary must not make Herdr count it as looked at, so
 | Steps | plan-progress's store (`plan-store.js`, a copy) | 5 s |
 | Reply, pictures, links | `lumiherd-prompts/prompts.py`, by path | when a turn ends, and on selecting |
 | Picture copies, small and large | a script of its own, made like `lumiherd-prompts/stage.py`, whose copies are 160 px | once per picture |
+| Questions | the screen of a blocked Claude Code agent (`hc read`) | 1 s while the Board shows |
 | Pull request | a PR link in the reply, else the branch of its folder; `gh` on this computer | when a turn ends, then 60 s |
-| Pull requests tab | `gh pr list` per repo | 2 min |
+| Pull requests card | `gh pr list` per repo | 2 min |
 | Dev servers | `lsof`, as the Servers panel | 10 s |
 
 Nothing is read while the window is hidden; `gh` and `lsof` only while the Board
 shows. A source that fails leaves its line out; it never empties a card. When `gh` is
-missing or signed out, the Pull requests tab says so.
+missing or signed out, the Pull requests card says so.
 
 **Agents on another computer** get everything except pictures and Open page: the same
 scripts run there, as `claude-info.py` does now, and git is asked there, while `gh`
@@ -187,6 +199,8 @@ its own Lumi.
 - Projects: the open spaces with a dot per agent in its state's color. A click opens
   the space in Terminals.
 - New agent: Lumiherd's `lumiherd-new-menu`.
+- Settings: Herdr's own, at Look, where Lumify's options are (Pull requests, Usage and
+  Lumi, each on or off).
 - The privacy eye, and a button that switches to Lumiherd (`layout.switch` by name).
 - Computer filter (in the header): All, and each computer that has an agent now. Hidden
   when there is only one.

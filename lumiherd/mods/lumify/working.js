@@ -1,5 +1,6 @@
 // Working | Idle: what each working agent does now, with its plan-progress steps when
-// it has them, and the agents with nothing left to look at.
+// it has them, and the agents with nothing left to look at. With nobody working it shows
+// the idle ones.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { C, empty, link, tabs, board, factsOf, nameOf, projectOf, textOf, when, move, select, selected } from "./ui.js";
@@ -10,12 +11,12 @@ export class Working {
   constructor() { this.tab = "working"; }
 
   render() {
-    const b = board(), list = b[this.tab], open = selected()?.address;
+    const b = board(), tab = b.working.length || !b.idle.length ? this.tab : "idle", list = b[tab], open = selected()?.address;
     return v_flex().size_full().min_h(0).text_color(C.ink)
-      .child(h_flex().flex_none().px(10).pt(10).pb(6).child(tabs("agents", [["working", `Working ${b.working.length}`], ["idle", `Idle ${b.idle.length}`]], this.tab, (t, cx) => { this.tab = t; cx.notify(); })))
-      .when(!list.length, (el) => el.child(empty(this.tab === "working" ? "Nobody is working." : "No idle agents.")))
+      .child(h_flex().flex_none().px(10).pt(10).pb(6).child(tabs("agents", [["working", `Working ${b.working.length}`], ["idle", `Idle ${b.idle.length}`]], tab, (t, cx) => { this.tab = t; cx.notify(); })))
+      .when(!list.length, (el) => el.child(empty(tab === "working" ? "Nobody is working." : "No idle agents.")))
       .when(list.length > 0, (el) => el.child(v_flex().id("agents-list").flex_1().min_h(0).overflow_y_scrollbar().px(8).pb(8).gap(2)
-        .children(list.map((a) => (this.tab === "working" ? this.working(a, a.address === open) : this.idle(a, a.address === open))))));
+        .children(list.map((a) => (tab === "working" ? this.working(a, a.address === open) : this.idle(a, a.address === open))))));
   }
 
   row(a, on, second) {

@@ -42,6 +42,8 @@ export function ago(ms) {
 export const ended = () => shared("lumify.ended") ?? {};
 // What the collector found out about an agent (collect.js).
 export const factsOf = (address) => (shared("lumify.agents") ?? {})[address] ?? {};
+// The question it asks in its terminal (ask.js), when it's one that can be answered here.
+export const askOf = (a) => (a.status === "blocked" && (shared("lumify.asks") ?? {})[a.address]) || null;
 export const everywhere = () => cards(agents(), ended());
 // The Board's agents: of the computer the header picked, or all.
 export function board() {

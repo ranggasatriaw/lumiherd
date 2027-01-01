@@ -5,9 +5,10 @@
 # System.Drawing (one PowerShell for all) on Windows; where neither works, the picture
 # is copied whole. lumiherd-prompts/stage.py is the same for the Timeline, at one size.
 #   pictures.py <folder> <side> <path>...
-# prints JSON {path: file name in <folder>, or null when it can't be read}.
+# prints JSON {path: {name: file name in <folder>, width, height}, or null when it can't be
+# read}; width and height are null for one copied whole that isn't a PNG.
 # Copies not used for two weeks go.
-import hashlib, json, os, shutil, subprocess, sys, time
+import hashlib, json, os, re, shutil, struct, subprocess, sys, time
 
 SIDE = int(sys.argv[2])
 PS = r"""
@@ -36,10 +37,20 @@ def shrink(jobs):
         return
     if sys.platform == "darwin":
         for src, dst in jobs:
-            subprocess.run(["sips", "-s", "format", "png", "-Z", str(SIDE), src, "--out", dst], capture_output=True)
+            # -Z enlarges a smaller picture too.
+            told = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", src], capture_output=True, text=True, errors="replace").stdout
+            long = max([int(n) for n in re.findall(r"pixel(?:Width|Height): (\d+)", told)] or [SIDE])
+            subprocess.run(["sips", "-s", "format", "png", "-Z", str(min(SIDE, long)), src, "--out", dst], capture_output=True)
     elif os.name == "nt":
         feed = "\n".join(f"{s}\t{d}" for s, d in jobs)
         subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", PS], input=feed, capture_output=True, text=True)
+
+
+def size(path):
+    with open(path, "rb") as f:
+        head = f.read(24)
+    png = head[:8] == b"\x89PNG\r\n\x1a\n" and len(head) == 24
+    return struct.unpack(">II", head[16:24]) if png else (None, None)
 
 
 def main():
@@ -78,7 +89,11 @@ def main():
                 os.remove(os.path.join(dest, f))
         except OSError:
             pass
-    json.dump(out, sys.stdout)
+    found = {}
+    for p, name in out.items():
+        width, height = size(os.path.join(dest, name)) if name else (None, None)
+        found[p] = {"name": name, "width": width, "height": height} if name else None
+    json.dump(found, sys.stdout)
 
 
 main()

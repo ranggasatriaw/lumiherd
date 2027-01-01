@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { prUrlOf, slugOf, prLine, checksText, parseServers, serverFor, hidden } from "../lumiherd/mods/lumify/facts.js";
+import { prUrlOf, slugOf, prLine, checksText, parseServers, serverFor, hidden, fit } from "../lumiherd/mods/lumify/facts.js";
 
 const check = (conclusion, status = "COMPLETED") => ({ __typename: "CheckRun", status, conclusion });
 const open = (more) => ({ state: "OPEN", isDraft: false, mergeStateStatus: "CLEAN", reviewDecision: "", statusCheckRollup: [], ...more });
@@ -50,4 +50,11 @@ test("hidden: steady aliases, dots for text, nothing changed when off", () => {
   assert.equal(hidden("Fix login", "agent", true), hidden("Fix login", "agent", true));
   assert.match(hidden("Fix login", "agent", true), /^Agent [A-Z]{2}$/);
   assert.equal(hidden("secret", "text", true), "•••••");
+});
+
+test("fit: as wide as the card, no taller than allowed, never enlarged", () => {
+  assert.deepEqual(fit({ width: 1000, height: 500 }, 600, 460), { width: 600, height: 300 });
+  assert.deepEqual(fit({ width: 750, height: 1000 }, 600, 460), { width: 345, height: 460 });
+  assert.deepEqual(fit({ width: 100, height: 50 }, 600, 460), { width: 100, height: 50 });
+  assert.deepEqual(fit({ width: null, height: null }, 600, 460), { width: 600, height: 460 });
 });

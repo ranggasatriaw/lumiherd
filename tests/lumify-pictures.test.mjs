@@ -16,7 +16,8 @@ test("pictures.py: a copy per picture and size, the same name when asked again",
   const run = (side) => JSON.parse(execFileSync(py, ["-I", script, join(d, "out"), String(side), png, gone], { encoding: "utf8" }));
   const small = run(360);
   assert.equal(small[gone], null);
-  assert.ok(existsSync(join(d, "out", small[png])));
+  assert.ok(existsSync(join(d, "out", small[png].name)));
+  assert.deepEqual([small[png].width, small[png].height], [2, 2]);
   assert.deepEqual(run(360), small);
-  assert.notEqual(run(1000)[png], small[png]);
+  assert.notEqual(run(1000)[png].name, small[png].name);
 });

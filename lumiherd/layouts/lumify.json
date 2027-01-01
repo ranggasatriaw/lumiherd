@@ -3,6 +3,20 @@
   "type": "row",
   "title": "Lumify",
   "preview": "layouts/lumify.svg",
+  "options": {
+    "pull_requests": {
+      "kind": "switch", "label": "Pull requests", "description": "Your open pull requests under Finished. Off: Finished gets the whole column.", "default": true,
+      "set": { "off": { "prs": { "hidden": true } } }
+    },
+    "usage": {
+      "kind": "switch", "label": "Usage", "description": "The limits of your plans, in the rail.", "default": true,
+      "set": { "off": { "usage": { "hidden": true } } }
+    },
+    "lumi": {
+      "kind": "switch", "label": "Lumi", "description": "Lumi in the rail.", "default": true,
+      "set": { "off": { "pet": { "hidden": true } } }
+    }
+  },
   "theme": "graphite",
   "ui_font": "Hanken Grotesk",
   "colors": {
@@ -61,28 +75,37 @@
               "children": [
                 { "id": "board-head", "type": "block", "size": { "px": 52 }, "window_drag": true, "content": { "mod": "lumify", "props": { "part": "header" } } },
                 {
-                  "id": "board-top",
+                  "id": "board-cards",
                   "type": "row",
-                  "size": { "weight": 37 },
                   "gap": 12,
                   "resizable": false,
                   "children": [
-                    { "id": "needs", "type": "block", "size": { "weight": 4 }, "background": "#ffb52e", "radius": 20, "content": { "mod": "lumify", "props": { "part": "needs" } } },
-                    { "id": "working", "type": "block", "size": { "weight": 5 }, "background": "#ffffff", "radius": 20, "content": { "mod": "lumify", "props": { "part": "working" } } }
-                  ]
-                },
-                {
-                  "id": "board-bottom",
-                  "type": "row",
-                  "size": { "weight": 46 },
-                  "gap": 12,
-                  "resizable": false,
-                  "children": [
-                    { "id": "results", "type": "block", "size": { "weight": 4 }, "background": "#ffffff", "radius": 20, "content": { "mod": "lumify", "props": { "part": "results" } } },
+                    {
+                      "id": "board-left",
+                      "type": "column",
+                      "size": { "weight": 27 },
+                      "gap": 12,
+                      "resizable": false,
+                      "children": [
+                        { "id": "needs", "type": "block", "size": { "weight": 42 }, "background": "#ffb52e", "radius": 20, "content": { "mod": "lumify", "props": { "part": "needs" } } },
+                        { "id": "working", "type": "block", "size": { "weight": 58 }, "background": "#ffffff", "radius": 20, "content": { "mod": "lumify", "props": { "part": "working" } } }
+                      ]
+                    },
+                    {
+                      "id": "board-middle",
+                      "type": "column",
+                      "size": { "weight": 29 },
+                      "gap": 12,
+                      "resizable": false,
+                      "children": [
+                        { "id": "results", "type": "block", "size": { "weight": 42 }, "background": "#ffffff", "radius": 20, "content": { "mod": "lumify", "props": { "part": "results" } } },
+                        { "id": "prs", "type": "block", "size": { "weight": 58 }, "background": "#ffffff", "radius": 20, "content": { "mod": "lumify", "props": { "part": "prs" } } }
+                      ]
+                    },
                     {
                       "id": "agent",
                       "type": "column",
-                      "size": { "weight": 5 },
+                      "size": { "weight": 44 },
                       "background": "#17141b",
                       "radius": 20,
                       "resizable": false,

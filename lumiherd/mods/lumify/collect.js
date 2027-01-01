@@ -2,19 +2,23 @@
 // it always shows) and put in shared, each only when it changed:
 //   lumify.ended   the turns that ended, by agent (board.js)
 //   lumify.agents  { [address]: { prompt, folder, transcript, steps: [{ title, state }] | null,
-//                  reply, screen, picture: { small, large, from } | null,
+//                  reply, screen, picture: { small, large, width, height, from } | null,
 //                  pr: { url, number, label, tone, checks } | null, port } }
+//   lumify.asks    { [address]: the question it asks in its terminal (ask.js) }
 //   lumify.prs     { list: [{ title, ref, url, label, tone }], error: string | null }
 // From: lumiherd/claude-info.py (prompt, folder, transcript) and lumiherd-prompts/prompts.py
 // (reply, pictures; last_prompt.py takes the last), both sent to the agent's computer as
-// text; plan-progress's store (steps); hc read for CLIs without a transcript; git there and gh here (pull
+// text; plan-progress's store (steps); hc read for CLIs without a transcript and for
+// questions; git there and gh here (pull
 // requests); lsof here (servers). Nothing is read while the window is hidden, and a turn
 // that ends then waits, so a question isn't filed as finished unread.
-import { exec, hc, readTextFile, agents, machines, spaces, terminals, shared, setShared, window, home, appHome, checking } from "herdr";
+import { exec, hc, readTextFile, agents, machines, spaces, terminals, shared, setShared, layoutOptions, window, home, appHome, checking } from "herdr";
 import { nextEnded, missing, settled, merged } from "./board.js";
 import { prUrlOf, slugOf, prLine, checksText, parseServers, serverFor } from "./facts.js";
 import { readPlans, sessionOf } from "./plan-store.js";
 import { shExec } from "./sh.js";
+import { parseAsk } from "./ask.js";
+import { readScreen } from "./ask-card.js";
 import { showing, selected } from "./ui.js";
 
 const PR_FIELDS = "number,title,url,state,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup";
@@ -64,6 +68,7 @@ export class Collector {
     cx.timer.every(5000, (cx) => this.once(cx, "info", () => this.loadInfo()));
     cx.timer.every(10000, (cx) => { if (this.boardShows()) this.once(cx, "servers", () => this.loadServers()); });
     cx.timer.every(15000, (cx) => { if (this.boardShows()) this.once(cx, "prs", () => this.refreshPrs()); });
+    cx.timer.every(1000, (cx) => { if (this.boardShows()) this.once(cx, "asks", () => this.loadAsks()); });
     // A working agent's Summary follows what it says.
     cx.timer.every(10000, (cx) => {
       const a = this.boardShows() && showing("agent-body") === "summary" ? selected() : null;
@@ -149,11 +154,17 @@ export class Collector {
     if (!path) return null;
     const copy = async (side) => {
       const r = await python(["-I", `${appHome()}/mods/lumify/pictures.py`, `${appHome()}/${PICTURES}`, String(side), path]).catch(() => null);
-      const name = json(r?.stdout)?.[path];
-      return name ? `${PICTURES}/${name}` : null;
+      const made = json(r?.stdout)?.[path];
+      return made ? { ...made, name: `${PICTURES}/${made.name}` } : null;
     };
-    const small = await copy(360), large = small && await copy(1000);
-    return large ? { small, large, from: path } : old?.from === path ? old : null;
+    const small = await copy(360), large = small && await copy(2000);
+    return large ? { small: small.name, large: large.name, width: large.width, height: large.height, from: path } : old?.from === path ? old : null;
+  }
+
+  async loadAsks() {
+    const waiting = agents().filter((a) => a.status === "blocked" && isClaude(a));
+    const asks = await Promise.all(waiting.map(async (a) => [a.address, parseAsk(await readScreen(a.address))]));
+    publish("lumify.asks", Object.fromEntries(asks.filter(([, ask]) => ask)));
   }
 
   // A turn that ends while this runs waits for the same answer.
@@ -214,7 +225,7 @@ export class Collector {
   // only where an agent runs. A repo GitHub doesn't answer for keeps its list.
   async loadMine() {
     const open = spaces();
-    if (!open.length) return;
+    if (!open.length || layoutOptions().pull_requests === false) return;
     this.mineAt = Date.now();
     const busy = new Set(agents().map((a) => split(a.address)[0])), ready = new Set(machines().filter((m) => m.layout === "ready").map((m) => m.name));
     const slugs = new Set();

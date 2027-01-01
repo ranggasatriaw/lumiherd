@@ -13,16 +13,18 @@ export const readTextFile = async (path) => H.files(path);
 export const agents = () => H.agents, machines = () => H.machines, spaces = () => H.spaces, terminals = () => [];
 export const shared = (k) => H.shared[k], setShared = (k, v) => { H.shared[k] = v; };
 export const window = () => ({ visible: true, platform: "macos" }), layout = () => H.layout, focused = () => H.focused;
-export const home = () => "/home/me", appHome = () => "/app", checking = () => false, settings = () => ({}), run = () => {};
+export const openOverlay = () => "", closeOverlay = () => {}, props = () => ({});
+export const home = () => "/home/me", appHome = () => "/app", checking = () => false, settings = () => ({}), layoutOptions = () => H.options ?? {}, run = (...a) => { H.did?.push(a); };
 `;
 const KIT = `
 const el = new Proxy(function () {}, { get: (_t, k) => (k === "when" ? (on, f) => (on && f(el), el) : () => el), apply: () => el });
 export const div = () => el, image = () => el, svg = () => el, h_flex = () => el, v_flex = () => el;
-export const TextView = { markdown: () => el }, Textarea = { new: () => el };
+export const TextView = { markdown: () => el }, Textarea = { new: () => el }, Input = { new: () => el };
 export const TextareaState = { new: () => {
   const on = {}; let text = "";
   return { set_auto_grow() {}, value: () => text, set_value(v) { text = v; }, on: (k, f) => { on[k] = f; }, type(v) { text = v; on.change?.(); } };
 } };
+export const InputState = TextareaState;
 `;
 
 export async function lumify(file, state = {}) {

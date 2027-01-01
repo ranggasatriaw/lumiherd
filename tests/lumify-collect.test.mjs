@@ -97,3 +97,14 @@ test("before Herdr lists the spaces, nothing is said about pull requests", async
   await new Collector().loadMine();
   assert.equal(H.shared["lumify.prs"], undefined);
 });
+
+test("a picture comes with the size of its large copy, when that is known", async () => {
+  for (const size of [{ width: 1000, height: 542 }, { width: null, height: null }]) {
+    const { Collector } = await lumify("collect.js", { agents: [claude("t1")],
+      exec: (_cmd, args) => (args[1] === "1" ? ok("") : args[0] === "-I" ? ok(JSON.stringify({ "/shot.png": { name: `${args[3]}.png`, ...size } })) : ok('{"reply":"Done.","pictures":[{"path":"/shot.png"}]}')) });
+    const c = new Collector();
+    c.info.t1 = { transcript: "/s.jsonl" };
+    await c.read("t1");
+    assert.deepEqual(c.turns.t1.picture, { small: "data/lumify/360.png", large: "data/lumify/2000.png", from: "/shot.png", ...size });
+  }
+});

@@ -1,11 +1,13 @@
 // The agent card: who it is, Summary | Terminal, and in the Summary its picture, whole
-// reply, steps and a box to write to it. The Terminal is the layout's own block, which
+// reply, steps and a box to write to it, or the question it asks (ask-card.js). The Terminal is the layout's own block, which
 // follows Herdr's chosen agent (openTerminal chooses it).
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
 import { agents, focused, hc, run, settings, shared, setShared } from "herdr";
-import { C, icon, showing, selected, select, openTerminal, factsOf, nameOf, projectOf, textOf, machineOf, isPrivate, button, HERE } from "./ui.js";
-import { hidden } from "./facts.js";
+import { C, icon, showing, selected, select, openTerminal, factsOf, nameOf, projectOf, textOf, askOf, machineOf, isPrivate, button, HERE } from "./ui.js";
+import { hidden, fit } from "./facts.js";
+import { enlarge } from "./picture.js";
+import { AskCard } from "./ask-card.js";
 
 // Puts text in the agent's prompt and sends it. Null, or why it didn't arrive.
 export async function sendTo(address, text) {
@@ -50,6 +52,8 @@ const MARK = { done: "✓", skipped: "–", active: "●", error: "✕" };
 
 export class Summary {
   init(cx) {
+    this.card = new AskCard();
+    this.card.init();
     this.input = TextareaState.new({ placeholder: "Message this agent", rows: 1 });
     this.input.set_auto_grow(1, 5);
     this.typed = ["", ""]; // the box's last two texts: Enter's own new line is in the newest
@@ -64,6 +68,7 @@ export class Summary {
     this.drafts = {};      // address -> its unsent text
     this.note = null;      // { address, text }
     this.sending = new Set();
+    this.width = 420;      // the card's, measured
     this.asked = null;
   }
 
@@ -106,17 +111,21 @@ export class Summary {
     if (this.boxFor !== a.address) cx.spawn(async (cx) => { this.swap(a.address); cx.notify(); });
     if (this.asked !== a.address) { this.asked = a.address; setShared("lumify.read", { address: a.address, at: Date.now() }); }
     const f = factsOf(a.address), dark = isPrivate(), steps = f.steps ?? [];
+    const ask = dark ? null : askOf(a);
+    const shown = f.picture && fit(f.picture, this.width - 36, 460);
     const step = (s, i) => h_flex().id(`step-${i}`).gap(8).items_start().text_size(13.5)
       .child(div().w(14).flex_none().text_color(s.state === "active" ? C.blue : C.faint).child(MARK[s.state] ?? "○"))
       .child(div().flex_1().min_w(0).whitespace_normal().text_color(s.state === "active" ? C.light : C.quiet).when(s.state === "active", (el) => el.font_semibold()).child(textOf(s.title)));
-    return v_flex().size_full().min_h(0).text_color(C.light)
+    return v_flex().id("summary").size_full().min_h(0).text_color(C.light)
+      // Measured in the window's pixels, which Herdr's zoom makes larger than these.
+      .on_size_change((size, cx) => { const w = Math.round(size.width / (Number(settings().zoom) || 1)); if (Math.abs(w - this.width) > 2) { this.width = w; cx.notify(); } })
       .child(v_flex().id("summary-scroll").flex_1().min_h(0).overflow_y_scrollbar().px(18).pt(2).pb(10).gap(12)
-        .when(Boolean(f.picture) && !dark, (el) => el.child(h_flex().child(image(f.picture.large).h(280).max_w(420).rounded(12))))
+        .when(Boolean(f.picture) && !dark, (el) => el.child(h_flex().child(div().id("summary-picture").flex_none().w(shown.width).h(shown.height).overflow_hidden().rounded(12).tooltip("Show it larger").cursor_pointer().on_click(() => enlarge(f.picture.large)).child(image(f.picture.large).w(shown.width).h(shown.height).rounded(12)))))
         .when(Boolean(f.reply), (el) => el.child(dark ? div().child(textOf(f.reply)) : TextView.markdown(`reply-${a.address}`, f.reply).raw_html(false).selectable(true).text_size(14)))
         .when(!f.reply && Boolean(f.screen), (el) => el.child(div().whitespace_normal().font_family(settings().font_family).text_size(12).line_height("18px").text_color(C.quiet).child(textOf(f.screen))))
         .when(!f.reply && !f.screen, (el) => el.child(div().text_size(14).text_color(C.quiet).child(f.prompt ? textOf(f.prompt) : "No reply yet.")))
         .when(steps.length > 0, (el) => el.child(v_flex().gap(4).children(steps.map(step)))))
-      .child(a.status === "blocked" ? this.answer(a) : this.box(a));
+      .child(ask ? this.card.render(a, ask, cx) : a.status === "blocked" ? this.answer(a) : this.box(a));
   }
 
   answer(a) {
