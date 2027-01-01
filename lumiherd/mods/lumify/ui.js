@@ -6,12 +6,16 @@ import { agents, terminals, focused, layout, run, shared, setShared, window } fr
 import { agentTask } from "./agent-name.js";
 import { cards, mark } from "./board.js";
 import { hidden } from "./facts.js";
+import { partsOf } from "./pr-facts.js";
 
 export const C = {
   ink: "#17141b", board: "#ebe8ed", card: "#ffffff", amber: "#ffb52e", blue: "#4da3f5", crimson: "#e2263f",
   soft: "#514a5a", line: "#e3dfe6", amberLine: "#c98200", rest: "#dcd7e0", idle: "#6c6476",
   light: "#f4f1f6", quiet: "#cfc9d6", faint: "#a49dad", rail: "#2c2733",
 };
+
+// Behind a pull request's state, by its tone (facts.js prLine).
+export const TONE = { good: "#cdeed6", bad: "#ffd3d6", wait: C.board, plain: C.board };
 
 // A dot per agent, by the card it's in.
 export const DOT = { needs: C.amber, working: C.blue, finished: C.card, idle: C.idle };
@@ -53,6 +57,16 @@ export function board() {
 
 export const when = (a) => ago(ended()[a.address]?.at ?? a.since);
 export const prText = (pr) => `PR #${pr.number} · ${pr.checks || pr.label.toLowerCase()}`;
+export function refOf(ref) {
+  const [repo, number] = ref.split(" ");
+  return `${hidden(repo, "project", isPrivate())} ${number}`;
+}
+// Shows a pull request in the big card (pr-card.js).
+export function openPr({ url, title = null, label = null, tone = null }) {
+  const at = partsOf(url);
+  setShared("lumify.pr", { url, title, ref: `${at.repo} #${at.number}`, label, tone });
+  run("layout.select", { stack: "agent-body", child: "pr" });
+}
 export function move(a, place) {
   setShared("lumify.ended", mark(ended(), a, place, Date.now()));
   // Marked unread from Idle, its reply may never have been read.

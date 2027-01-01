@@ -1,7 +1,7 @@
 // Finished: each ended turn with the picture it sent, what it says and its pull request.
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { C, title, empty, button, link, board, factsOf, nameOf, projectOf, textOf, when, prText, move, select, isPrivate } from "./ui.js";
+import { C, title, empty, button, link, board, factsOf, nameOf, projectOf, textOf, when, prText, move, select, openPr, isPrivate } from "./ui.js";
 import { firstSentence } from "./board.js";
 import { fit } from "./facts.js";
 import { enlarge } from "./picture.js";
@@ -30,7 +30,7 @@ export class Results {
           .when(Boolean(f.pr), (el) => el.child(div().text_size(13).child(prText(f.pr))))))
       .child(h_flex().gap(8).items_center().flex_wrap()
         .when(Boolean(f.port), (el) => el.child(button(`page-${id}`, "Open page", (_e, cx) => cx.open_url(`http://localhost:${f.port}`))))
-        .when(Boolean(f.pr), (el) => el.child(button(`pr-${id}`, "View PR", (_e, cx) => cx.open_url(f.pr.url), f.port ? plain : undefined)))
+        .when(Boolean(f.pr), (el) => el.child(button(`pr-${id}`, "View PR", () => openPr(f.pr), f.port ? plain : undefined)))
         .child(button(`read-${id}`, "Open", () => select(id), plain))
         .child(link(`seen-${id}`, "Mark as seen", () => move(a, "idle")))
         .child(link(`unread-${id}`, "Mark as unread", () => move(a, "needs"))));

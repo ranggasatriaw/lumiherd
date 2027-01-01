@@ -200,7 +200,12 @@ the panel icon beside its name goes back to Lumiherd.
   nobody working it shows the idle ones.
 - **Finished:** the picture it sent, the reply's first sentence, its pull request, and its
   page when a dev server runs in its folder (not on Windows).
-- **Pull requests:** your open ones in the open spaces' repos.
+- **Pull requests:** your open ones in the open spaces' repos. A click shows one in the
+  big card (`pr-card.js`): its checks with why a failed one failed, its files with their
+  changes, its preview page (a preview deployment on GitHub, a hosting bot's comment, else
+  the dev server in its folder) and the button that fits its state: Merge, Update branch,
+  Ask agent to fix or Mark as ready. Merge takes two clicks and passes the commit that was
+  shown to gh, which refuses when there are newer ones.
 - **The agent card:** Summary (picture, reply, steps, a box to write to it) or its real
   Terminal. Only opening the terminal makes Herdr count an agent as looked at. A click on
   a picture shows it over the whole window.
@@ -214,7 +219,8 @@ the panel icon beside its name goes back to Lumiherd.
   own `options` (Pull requests, Usage, Lumi) are.
 
 Shared keys: `lumify.ended` (the turns that ended and where each is), `lumify.agents` and
-`lumify.prs` (what the cards show), `lumify.asks` (the questions), `lumify.selected`, `lumify.machine`, `lumify.read`.
+`lumify.prs` (what the cards show), `lumify.asks` (the questions), `lumify.pr` (the pull request in the big card),
+`lumify.prsAsk` (when one was changed here), `lumify.selected`, `lumify.machine`, `lumify.read`.
 It uses `claude-info.py` and `prompts.py` from Lumiherd's mods, the `lumiherd-usage` and
 `lumi-pet` blocks, and Lumiherd's New agent and close dialogs. It runs only while its layout
 is shown: what finishes in Lumiherd appears if Herdr still says `done`.

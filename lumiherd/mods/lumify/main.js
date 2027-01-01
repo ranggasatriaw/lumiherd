@@ -10,11 +10,12 @@ import { Needs } from "./needs.js";
 import { Working } from "./working.js";
 import { Results } from "./results.js";
 import { Prs } from "./prs.js";
+import { PrCard } from "./pr-card.js";
 import { Picture } from "./picture.js";
 import { AgentHead, Summary } from "./agent.js";
 import { TabBar } from "./tabs.js";
 
-const PARTS = { brand: Brand, rail: Rail, foot: Foot, header: Header, needs: Needs, working: Working, results: Results, prs: Prs, picture: Picture, "agent-head": AgentHead, summary: Summary, tabs: TabBar };
+const PARTS = { brand: Brand, rail: Rail, foot: Foot, header: Header, needs: Needs, working: Working, results: Results, prs: Prs, pr: PrCard, picture: Picture, "agent-head": AgentHead, summary: Summary, tabs: TabBar };
 
 export default class Lumify extends View {
   init(_props, cx) {
