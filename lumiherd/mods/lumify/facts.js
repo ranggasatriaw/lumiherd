@@ -4,6 +4,16 @@
 // Only the reply's own words: a tool can print any repo's pull requests.
 export const prUrlOf = (reply) => (reply ?? "").match(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g)?.pop() ?? null;
 
+export const PR_FIELDS = "number,title,url,state,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup";
+
+// Why gh gave nothing (r: its result, null when it didn't run), or refused what it was told.
+export function ghProblem(r, told = false) {
+  if (!r) return "GitHub's command line tool, gh, didn't run. Is it installed?";
+  if (/auth login|not logged/i.test(r.stderr ?? "")) return "gh is signed out. Run gh auth login in a terminal.";
+  const said = (r.stderr ?? "").trim().split("\n")[0].replace(/^GraphQL: /, "").slice(0, 300);
+  return told ? `GitHub didn't do it: ${said || "it gave no reason"}` : "GitHub didn't answer, so this may be out of date.";
+}
+
 // SSH aliases such as github-work stand for github.com (their real host is in ~/.ssh/config).
 const REMOTE = /^(?:(?:https?|git|ssh):\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\/|git@([^:/]+):)([^/]+\/[^/]+?)(?:\.git)?\/?$/;
 export function slugOf(url) {

@@ -113,6 +113,21 @@ project, how long, and Mark as unread. With nobody working, Idle shows by itself
 **Pull requests N.** Rangga's open ones in the repos of the open spaces, with state
 (ready to merge, checks failed, changes asked, in review, draft).
 
+**A pull request in the big card.** A click on one, or View PR, shows it where the agent
+was; Close or a click on an agent goes back. It has:
+
+- **Checks 6/6**: each with its time, failed ones first. A failed GitHub Actions check
+  opens to the last lines of its log; the others open their page.
+- **Files 4**: each with +/− counts; a click opens its changes below it. They come from
+  GitHub, so a branch that isn't on this computer shows too.
+- **Preview ↗**: the page of its preview deployment, else one a hosting bot linked in a
+  comment, else the dev server in the folder of an agent on its branch. Without one, no tab.
+- **The button for its state**: Merge when it's ready, Update branch when its base has
+  newer commits, Ask agent to fix when checks fail or it conflicts (a message to the agent
+  on its branch), Mark as ready for a draft. Merge takes two clicks, looks again first, and
+  only merges the commit that was shown, the way you merge in that repo. Closing, reviews
+  and comments stay in Lumiherd's Pull requests panel and on GitHub.
+
 **The agent card.** Name, project, CLI, computer, and Summary | Terminal. It opens
 on Summary: the picture, the whole reply (Markdown), the steps, and a message box.
 For a CLI whose replies can't be read, the last lines of its screen instead of the
@@ -168,7 +183,8 @@ Selecting an agent for its Summary must not make Herdr count it as looked at, so
 | Picture copies, small and large | a script of its own, made like `lumiherd-prompts/stage.py`, whose copies are 160 px | once per picture |
 | Questions | the screen of a blocked Claude Code agent (`hc read`) | 1 s while the Board shows |
 | Pull request | a PR link in the reply, else the branch of its folder; `gh` on this computer | when a turn ends, then 60 s |
-| Pull requests card | `gh pr list` per repo | 2 min |
+| Pull requests card | `gh pr list` per repo | 2 min, and after a button changed one |
+| The pull request shown | `gh pr view`, its files, deployments and comparison with its base | 1 min, 20 s while checks run |
 | Dev servers | `lsof`, as the Servers panel | 10 s |
 
 Nothing is read while the window is hidden; `gh` and `lsof` only while the Board

@@ -1,23 +1,15 @@
 // The agent card: who it is, Summary | Terminal, and in the Summary its picture, whole
-// reply, steps and a box to write to it, or the question it asks (ask-card.js). The Terminal is the layout's own block, which
-// follows Herdr's chosen agent (openTerminal chooses it).
+// reply, steps and a box to write to it, or the question it asks (ask-card.js). The
+// Terminal is the layout's own block, which follows Herdr's chosen agent (openTerminal
+// chooses it). While the card shows a pull request (pr-card.js), its head names that.
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
-import { agents, focused, hc, run, settings, shared, setShared } from "herdr";
-import { C, icon, showing, selected, select, openTerminal, factsOf, nameOf, projectOf, textOf, askOf, machineOf, isPrivate, button, HERE } from "./ui.js";
+import { agents, focused, run, settings, shared, setShared } from "herdr";
+import { C, icon, showing, selected, select, openTerminal, factsOf, nameOf, projectOf, textOf, askOf, machineOf, refOf, isPrivate, button, TONE, HERE } from "./ui.js";
 import { hidden, fit } from "./facts.js";
 import { enlarge } from "./picture.js";
 import { AskCard } from "./ask-card.js";
-
-// Puts text in the agent's prompt and sends it. Null, or why it didn't arrive.
-export async function sendTo(address, text) {
-  const r = await hc(["send", address, "--", text]).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) }));
-  if (r.code === 0) return null;
-  let error = null;
-  for (const out of [r.stdout, r.stderr]) { try { error ??= JSON.parse(out).error; } catch {} }
-  if (error?.kind === "blocked") return "It's asking something in its terminal. Answer that first.";
-  return `Not sent: ${error?.message ?? (r.stderr || "herdr-core gave no reason").trim()}`;
-}
+import { sendTo } from "./send.js";
 
 export class AgentHead {
   constructor() { this.focus = undefined; }
@@ -31,6 +23,8 @@ export class AgentHead {
       if (f && agents().some((a) => a.address === f)) setShared("lumify.selected", f);
     }
     const a = selected(), view = showing("agent-body");
+    const pr = view === "pr" && shared("lumify.pr");
+    if (pr) return this.prHead(pr);
     if (!a) return h_flex().size_full();
     const m = machineOf(a.address);
     const tab = (key, label, onClick) => h_flex().id(`view-${key}`).h(32).px(12).items_center().rounded(10).text_size(13).font_semibold().cursor_pointer()
@@ -45,6 +39,16 @@ export class AgentHead {
         run("tab.select", { id: a.tab });
         run("layout.select", { stack: "pages", child: "terminals" });
       }));
+  }
+
+  prHead(pr) {
+    return h_flex().size_full().pl(18).pr(12).gap(8).items_center().text_color(C.light)
+      .child(v_flex().flex_1().min_w(0)
+        .child(div().truncate().text_size(16).font_bold().child(pr.title ? textOf(pr.title) : "Pull request"))
+        .child(div().truncate().text_size(12.5).text_color(C.faint).child(refOf(pr.ref))))
+      .when(Boolean(pr.label), (el) => el.child(div().flex_none().px(10).py(3).rounded(10).bg(TONE[pr.tone] ?? C.board).text_color(C.ink).text_size(12.5).font_semibold().child(pr.label)))
+      .child(button("pr-github", "GitHub ↗", (_e, cx) => cx.open_url(pr.url), { bg: C.rail, fg: C.quiet }))
+      .child(button("pr-close", "Close", () => run("layout.select", { stack: "agent-body", child: "summary" }), { bg: C.rail, fg: C.quiet }));
   }
 }
 

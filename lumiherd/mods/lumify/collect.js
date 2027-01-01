@@ -10,18 +10,17 @@
 // (reply, pictures; last_prompt.py takes the last), both sent to the agent's computer as
 // text; plan-progress's store (steps); hc read for CLIs without a transcript and for
 // questions; git there and gh here (pull
-// requests); lsof here (servers). Nothing is read while the window is hidden, and a turn
+// requests, asked again when shared "lumify.prsAsk" says one changed); lsof here (servers). Nothing is read while the window is hidden, and a turn
 // that ends then waits, so a question isn't filed as finished unread.
 import { exec, hc, readTextFile, agents, machines, spaces, terminals, shared, setShared, layoutOptions, window, home, appHome, checking } from "herdr";
 import { nextEnded, missing, settled, merged } from "./board.js";
-import { prUrlOf, slugOf, prLine, checksText, parseServers, serverFor } from "./facts.js";
+import { PR_FIELDS, ghProblem, prUrlOf, slugOf, prLine, checksText, parseServers, serverFor } from "./facts.js";
 import { readPlans, sessionOf } from "./plan-store.js";
 import { shExec } from "./sh.js";
 import { parseAsk } from "./ask.js";
 import { readScreen } from "./ask-card.js";
 import { showing, selected } from "./ui.js";
 
-const PR_FIELDS = "number,title,url,state,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup";
 const PICTURES = "data/lumify";
 const REPLY_MAX = 12000;
 const GONE_AFTER = 30000; // an agent missing this long was closed
@@ -74,7 +73,7 @@ export class Collector {
       const a = this.boardShows() && showing("agent-body") === "summary" ? selected() : null;
       if (a?.status === "working") this.once(cx, `turn ${a.address}`, () => this.read(a.address));
     });
-    cx.timer.every(5000, (cx) => { if (this.boardShows() && Date.now() - this.mineAt >= 120000) this.once(cx, "mine", () => this.loadMine()); });
+    cx.timer.every(5000, (cx) => { if (this.boardShows() && (Date.now() - this.mineAt >= 120000 || (shared("lumify.prsAsk") ?? 0) > this.mineAt)) this.once(cx, "mine", () => this.loadMine()); });
     this.once(cx, "info", () => this.loadInfo());
     this.once(cx, "servers", () => this.loadServers());
     this.once(cx, "mine", () => this.loadMine());
@@ -247,8 +246,7 @@ export class Collector {
     for (const slug of slugs) {
       const r = await exec("gh", ["pr", "list", "--repo", slug, "--author", "@me", "--state", "open", "--json", PR_FIELDS]).catch(() => null);
       if (r?.code !== 0) {
-        error ??= !r ? "GitHub's command line tool, gh, didn't run. Is it installed?"
-          : /auth login|not logged/i.test(r.stderr ?? "") ? "gh is signed out. Run gh auth login in a terminal." : "GitHub didn't answer, so this may be out of date.";
+        error ??= ghProblem(r);
         list.push(...had.filter((p) => p.url.toLowerCase().startsWith(`https://github.com/${slug}/`.toLowerCase())));
         continue;
       }

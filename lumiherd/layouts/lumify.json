@@ -117,7 +117,8 @@
                           "active": "summary",
                           "children": [
                             { "id": "summary", "type": "block", "content": { "mod": "lumify", "props": { "part": "summary" } } },
-                            { "id": "terminal", "type": "block", "content": { "agent": "focused" } }
+                            { "id": "terminal", "type": "block", "content": { "agent": "focused" } },
+                            { "id": "pr", "type": "block", "content": { "mod": "lumify", "props": { "part": "pr" } } }
                           ]
                         }
                       ]
