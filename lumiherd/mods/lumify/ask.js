@@ -3,7 +3,8 @@
 // No Herdr here, so tests/lumify-ask.test.mjs can run it.
 
 const OWN = "Type something else";
-const OPTION = /^(?: {2}❯ | {4})(\d+)\. (?:\[(.)\] )?(.+)$/;
+const OPTION = /^(?: {2}❯ | {4})(\d+)\. (.+)$/, BOX = /^\[([ ✔])\] /;
+const HINT = "↑/↓ to navigate";
 const join = (lines) => lines.map((l) => l.trim()).filter(Boolean).join(" ");
 
 // { kind: "one" | "many" (several choices) | "review" (the answers, before they're sent),
@@ -14,7 +15,7 @@ const join = (lines) => lines.map((l) => l.trim()).filter(Boolean).join(" ");
 export function parseAsk(screen) {
   const lines = (screen ?? "").split("\n").map((l) => l.trimEnd()).filter((l) => !l.startsWith("[hc]"));
   while (lines.length && !lines.at(-1)) lines.pop();
-  const head = lines.findLastIndex((l) => /^ {2}Ask(?: · | {2,})\S/.test(l)), foot = lines.findLastIndex((l) => l.includes("↑/↓ to navigate"));
+  const head = lines.findLastIndex((l) => /^ {2}Ask(?: · | {2,})\S/.test(l)), foot = lines.findLastIndex((l) => l.includes(HINT));
   if (head < 1 || foot < head || !/^─+$/.test(lines[head - 1]) || !/esc to cancel$/.test(join(lines.slice(foot)))) return null;
   const body = lines.slice(head + 1, foot);
   if (body.some((l) => /^\s*[↑↓]/.test(l))) return null;
@@ -27,12 +28,12 @@ export function parseAsk(screen) {
   const text = [], options = [];
   for (const l of body) {
     const m = OPTION.exec(l);
-    if (m && Number(m[1]) === options.length + 1) options.push({ key: m[1], label: m[3], box: m[2], more: [] });
+    if (m && Number(m[1]) === options.length + 1) options.push({ key: m[1], label: m[2], more: [] });
     else if (options.length) options.at(-1).more.push(l);
-    else text.push(l.replace(/^ {2}│ /, ""));
+    else text.push(l.replace(/^ {2}│ ?/, ""));
   }
   const ask = { kind: "one", steps, question: join(text), options: [], own: null, answers: [] };
-  if (options[0]?.label === "Submit answers") {
+  if (options.length === 2 && options[0].label === "Submit answers" && options[1].label === "Cancel") {
     for (const l of text.map((l) => l.trim()).filter(Boolean)) {
       const step = steps.find((s) => l.startsWith(`${s.name}:`));
       if (step) ask.answers.push({ name: step.name, text: l.slice(step.name.length + 1).trim() });
@@ -41,17 +42,21 @@ export function parseAsk(screen) {
     return { ...ask, kind: "review", question: "" };
   }
   const own = options.pop();
-  if (own?.label !== OWN || (own.box ?? " ") !== " " || !options.length || !ask.question) return null;
-  const many = options.every((o) => o.box !== undefined);
+  // Checkboxes only when the last line has one too: an option's own label can start with [A].
+  const many = BOX.test(own?.label ?? "");
+  if ((many ? own.label !== `[ ] ${OWN}` : own?.label !== OWN) || !options.length || !ask.question) return null;
   return {
     ...ask, kind: many ? "many" : "one", own: many ? null : own.key,
     // A preview drawn with characters comes as one broken line.
-    options: options.map((o) => { const note = join(o.more); return { key: o.key, label: o.label, note: note.includes("\ufffd") ? "" : note, on: (o.box ?? " ") !== " " }; }),
+    options: options.map((o) => { const note = join(o.more); return { key: o.key, label: many ? o.label.replace(BOX, "") : o.label, note: note.includes("\ufffd") ? "" : note, on: many && o.label.startsWith("[✔]") }; }),
   };
 }
 
 // The line an own answer is typed in is open.
-export const writing = (screen) => /↑\/↓ to navigate · enter to (submit|confirm) /.test((screen ?? "").replace(/\s+/g, " "));
+export function writing(screen) {
+  const s = (screen ?? "").replace(/\s+/g, " ");
+  return /^ · enter to (submit|confirm) /.test(s.slice(s.lastIndexOf(HINT) + HINT.length));
+}
 
 // Which question of how many: one with a box checked counts as done while it's still open.
 export function stepOf({ kind, steps, options }) {

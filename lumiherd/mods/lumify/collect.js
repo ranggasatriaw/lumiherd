@@ -68,7 +68,7 @@ export class Collector {
     cx.timer.every(5000, (cx) => this.once(cx, "info", () => this.loadInfo()));
     cx.timer.every(10000, (cx) => { if (this.boardShows()) this.once(cx, "servers", () => this.loadServers()); });
     cx.timer.every(15000, (cx) => { if (this.boardShows()) this.once(cx, "prs", () => this.refreshPrs()); });
-    cx.timer.every(1000, (cx) => { if (this.boardShows()) this.once(cx, "asks", () => this.loadAsks()); });
+    cx.timer.every(1000, (cx) => { if (this.boardShows()) this.askAll(cx); });
     // A working agent's Summary follows what it says.
     cx.timer.every(10000, (cx) => {
       const a = this.boardShows() && showing("agent-body") === "summary" ? selected() : null;
@@ -161,10 +161,18 @@ export class Collector {
     return large ? { small: small.name, large: large.name, width: large.width, height: large.height, from: path } : old?.from === path ? old : null;
   }
 
-  async loadAsks() {
-    const waiting = agents().filter((a) => a.status === "blocked" && isClaude(a));
+  // Each computer by itself, so a slow one doesn't hold up the others.
+  askAll(cx) {
+    const from = [...Object.keys(shared("lumify.asks") ?? {}), ...agents().filter((a) => a.status === "blocked").map((a) => a.address)];
+    for (const m of new Set(from.map((address) => split(address)[0] ?? ""))) this.once(cx, `asks ${m}`, () => this.loadAsks(m));
+  }
+
+  async loadAsks(m) {
+    const here = (address) => (split(address)[0] ?? "") === m;
+    const waiting = agents().filter((a) => a.status === "blocked" && isClaude(a) && here(a.address));
     const asks = await Promise.all(waiting.map(async (a) => [a.address, parseAsk(await readScreen(a.address))]));
-    publish("lumify.asks", Object.fromEntries(asks.filter(([, ask]) => ask)));
+    const others = Object.entries(shared("lumify.asks") ?? {}).filter(([address]) => !here(address));
+    publish("lumify.asks", Object.fromEntries([...others, ...asks.filter(([, ask]) => ask)]));
   }
 
   // A turn that ends while this runs waits for the same answer.

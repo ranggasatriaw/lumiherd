@@ -18,8 +18,9 @@ export async function readScreen(address) {
 
 export class AskCard {
   constructor() {
-    this.busy = false;
+    this.busy = new Set(); // the agents an answer is on its way to
     this.note = null;   // { address, text }
+    this.input = null;
     this.asked = null;  // the question the text in the box answers
     this.drafts = {};   // question -> its unsent answer
   }
@@ -29,7 +30,7 @@ export class AskCard {
     this.input.on("submit", (_e, cx) => { if (this.at?.ask.own) this.own(this.at.address, this.at.ask, cx); });
   }
 
-  keyOf(address, ask) { return `${address} ${ask.question}`; }
+  keyOf(address, ask) { return JSON.stringify([address, ask.steps.map((s) => s.name), ask.question, ask.options.map((o) => o.label)]); }
 
   swap(address, ask) {
     const key = this.keyOf(address, ask);
@@ -38,6 +39,11 @@ export class AskCard {
     this.asked = key;
     this.input.set_value(this.drafts[key] ?? "");
     delete this.drafts[key];
+  }
+
+  forget(key) {
+    delete this.drafts[key];
+    if (this.asked === key) this.input?.set_value("");
   }
 
   put(address, ask) { setShared("lumify.asks", { ...(shared("lumify.asks") ?? {}), [address]: ask }); }
@@ -54,47 +60,47 @@ export class AskCard {
   }
 
   press(address, ask, key, cx) {
-    if (this.busy) return;
-    this.busy = true; this.note = null;
+    if (this.busy.has(address)) return;
+    this.busy.add(address); this.note = null; cx.notify();
     setShared("lumify.selected", address);
     cx.spawn(async (cx) => {
       try {
         const why = await this.key(address, ask, key);
         if (why) this.note = { address, text: why };
-        else { await cx.sleep(300); this.put(address, parseAsk(await readScreen(address))); }
-      } finally { this.busy = false; cx.notify(); }
+        else { if (ask.own) this.forget(this.keyOf(address, ask)); await cx.sleep(300); this.put(address, parseAsk(await readScreen(address))); }
+      } finally { this.busy.delete(address); cx.notify(); }
     });
   }
 
   own(address, ask, cx) {
     const text = this.input.value().trim(), key = this.keyOf(address, ask);
-    if (!text || this.busy) return;
+    if (!text || this.asked !== key || this.busy.has(address)) return;
     this.note = null;
     setShared("lumify.selected", address);
     cx.spawn(async (cx) => {
       const why = await this.write(address, ask, text, cx);
       if (why) this.note = { address, text: why };
-      else if (this.asked === key) this.input.set_value("");
-      else delete this.drafts[key];
+      else this.forget(key);
       cx.notify();
     });
   }
 
   // An own answer: its number opens a line, the text goes there. Null, or why it didn't arrive.
   async write(address, ask, text, cx) {
-    if (this.busy) return "Still sending the last answer.";
-    this.busy = true;
+    if (this.busy.has(address)) return "Still sending the last answer.";
+    this.busy.add(address);
     try {
       const why = await this.key(address, ask, ask.own);
       if (why) return why;
       await cx.sleep(300);
-      if (!writing(await readScreen(address))) return FAILED;
+      const screen = await readScreen(address);
+      if (!writing(screen) || JSON.stringify(parseAsk(screen)) !== JSON.stringify(ask)) return FAILED;
       const r = await hc(["send", address, "--force", "--", text]).catch(() => null);
       if (r?.code !== 0) return FAILED;
       await cx.sleep(300);
       this.put(address, parseAsk(await readScreen(address)));
       return null;
-    } finally { this.busy = false; }
+    } finally { this.busy.delete(address); }
   }
 
   render(a, ask, cx) {
@@ -108,6 +114,7 @@ export class AskCard {
     const answer = (x, i) => h_flex().id(`answer-${i}`).gap(10).items_start().text_size(14)
       .child(div().w(120).flex_none().truncate().text_color(C.faint).child(x.name)).child(div().flex_1().min_w(0).whitespace_normal().child(x.text));
     return v_flex().id("ask").flex_none().max_h(420).overflow_y_scroll().mx(12).mb(12).p(14).gap(10).rounded(15).border(1).border_color(C.amber)
+      .when(this.busy.has(a.address), (el) => el.opacity(0.6))
       .when(ask.steps.length > 1, (el) => el.child(h_flex().gap(12).flex_wrap().text_size(12.5).text_color(C.faint).children(ask.kind === "review" ? [] : [div().font_semibold().text_color(C.amber).child(`${stepOf(ask)} of ${ask.steps.length}`)])
         .children(ask.steps.map((s) => div().child(s.done ? `${s.name} ✓` : s.name)))))
       .child(div().whitespace_normal().text_size(15.5).font_bold().child(ask.kind === "review" ? "Send these answers?" : ask.question))

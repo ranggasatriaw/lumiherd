@@ -60,6 +60,20 @@ test("stepOf: the question it's at, also once a box is checked", () => {
   assert.deepEqual([COLOR, sizes.replace("[✔] S", "[ ] S"), checked].map((s) => stepOf(parseAsk(s))), [1, 2, 2]);
 });
 
+test("parseAsk: brackets in a label aren't a checkbox", () => {
+  const ask = parseAsk(COLOR.replace("1. Red", "1. [A] Red").replace("2. Blue", "2. [ ] Blue"));
+  assert.deepEqual([ask.kind, ask.own, ask.options.map((o) => [o.label, o.on])], ["one", "3", [["[A] Red", false], ["[ ] Blue", false]]]);
+});
+
+test("parseAsk: an option called Submit answers is still an option", () => {
+  const ask = parseAsk(COLOR.replace("1. Red", "1. Submit answers").replace("2. Blue", "2. Cancel"));
+  assert.deepEqual([ask.kind, ask.question, ask.options.length], ["one", "Which color?", 2]);
+});
+
+test("parseAsk: an empty line in a long question leaves no bar behind", () => {
+  assert.equal(parseAsk(ONE.replace("  │ numbers", "  │\n  │ numbers")).question, parseAsk(ONE).question);
+});
+
 // The card, with a terminal that shows `screens` one after another as keys are pressed.
 async function card(screens) {
   let at = 0;
@@ -128,6 +142,39 @@ test("with the line for an own answer open, a number would be typed: the card le
   assert.deepEqual(b.typed(), [["send", "t1", "--force", "--", "Green"]]);
 });
 
+test("a question that quotes the dialog's own hint still gets its line opened first", async () => {
+  const quoting = COLOR.replace("Which color?", "Should it say ↑/↓ to navigate · enter to submit · esc?");
+  const { c, cx, typed } = await card([quoting, "$ "]);
+  await c.write("t1", parseAsk(quoting), "Yes", cx);
+  assert.deepEqual(typed(), [["keys", "t1", "3"]]);
+});
+
+test("an own answer isn't typed into the next question's line", async () => {
+  const { c, cx, typed } = await card([COLOR, WRITING.replace("Which color?", "Which name?")]);
+  assert.match(await c.write("t1", parseAsk(COLOR), "Green", cx), /terminal/);
+  assert.deepEqual(typed(), [["keys", "t1", "3"]]);
+});
+
+test("a draft goes with its question: not to one that only reads the same, nor after an option was picked", async () => {
+  const { c, cx, done } = await card([COLOR, SIZES()]);
+  c.init(cx);
+  const color = parseAsk(COLOR);
+  c.swap("t1", color); c.input.type("/private/source");
+  c.swap("t1", parseAsk(COLOR.replace("1. Red", "1. Green")));
+  assert.equal(c.input.value(), "");
+  c.swap("t1", color);
+  assert.equal(c.input.value(), "/private/source");
+  c.press("t1", color, "2", cx); await done();
+  assert.equal(c.input.value(), "");
+});
+
+test("an answer on its way to one agent doesn't swallow a click for another", async () => {
+  const { c, cx, done, typed } = await card([COLOR]);
+  c.press("t1", parseAsk(COLOR), "1", cx); c.press("t1", parseAsk(COLOR), "2", cx); c.press("t2", parseAsk(COLOR), "2", cx);
+  await done();
+  assert.deepEqual(typed(), [["keys", "t1", "1"], ["keys", "t2", "2"]]);
+});
+
 // The collector: what blocked agents ask, read while the Board shows.
 const layout = { id: "root", children: [{ id: "pages", active: "board" }] };
 const claude = (address, status = "blocked") => ({ address, status, since: 1, app: "claude-code" });
@@ -136,12 +183,27 @@ test("the questions of blocked Claude Code agents are read, and go once answered
   const { H, Collector } = await lumify("collect.js", { layout, agents: [claude("t1"), claude("t2", "working"), { ...claude("t3"), app: "codex" }, claude("t4")],
     hc: ([, address]) => (address === "t4" ? { code: 0, stdout: "Do you want to proceed?", stderr: "" } : { code: 0, stdout: COLOR, stderr: "" }) });
   const c = new Collector();
-  await c.loadAsks();
+  await c.loadAsks("");
   assert.deepEqual(H.ran.map(([, args]) => args[1]), ["t1", "t4"]);
   assert.deepEqual(H.shared["lumify.asks"], { t1: parseAsk(COLOR) });
   H.agents = [claude("t1", "working")];
-  await c.loadAsks();
+  await c.loadAsks("");
   assert.deepEqual(H.shared["lumify.asks"], {});
+});
+
+test("a slow computer doesn't hold up the questions of another", async () => {
+  let pc;
+  const { H, Collector } = await lumify("collect.js", { layout, agents: [claude("pc/t1"), claude("t1")],
+    hc: ([, address]) => (address === "t1" ? { code: 0, stdout: COLOR, stderr: "" } : new Promise((r) => { pc = r; })) });
+  const c = new Collector(), { cx, done } = context();
+  c.askAll(cx);
+  const all = done();
+  await new Promise(setImmediate);
+  assert.ok(pc);
+  const spawned = []; c.askAll({ ...cx, spawn: (f) => spawned.push(f(cx)) }); await Promise.all(spawned);
+  assert.deepEqual(Object.keys(H.shared["lumify.asks"] ?? {}), ["t1"]);
+  pc({ code: 0, stdout: COLOR, stderr: "" }); await all;
+  assert.deepEqual(Object.keys(H.shared["lumify.asks"]).sort(), ["pc/t1", "t1"]);
 });
 
 test("GitHub isn't asked for a Pull requests box that is switched off", async () => {
